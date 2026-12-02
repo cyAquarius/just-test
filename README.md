@@ -22,7 +22,7 @@ Maven Central group is `io.github.cyaquarius`. The current released version is `
 | Java / Spring Boot | 8 / 2.7.18 | 17 / 3.5.16 |
 | Java package | `com.just.test` | `com.just.test` |
 | Released version | `1.2.14` | `1.2.14` |
-| Local install | `1.2.14` | `1.2.14` |
+| Upcoming / local install | `1.2.15` | `1.2.15` |
 
 Java 8 / Boot 2:
 
@@ -40,7 +40,7 @@ Java 8 / Boot 2:
 - Central publishes only `just-test-boot2` and `just-test-boot3`.
 - A repository that already proxies Central only needs the dependency above.
 - Without Central access, proxy Central, or upload the boot2 / boot3 artifacts to a private release repository and keep group `io.github.cyaquarius`.
-- `mvn install` from this repository is for local development and installs `1.2.14`, the same version now published on Maven Central. Release history: [changelog](#changelog). Library baseline: [compatibility](#compatibility).
+- `mvn install` from this repository is for local development and installs upcoming `1.2.15`. Release history: [changelog](#changelog). Library baseline: [compatibility](#compatibility).
 
 <a id="capabilities"></a>
 
@@ -305,6 +305,7 @@ Recommended consumer startup annotation. An empty class is enough.
 - `@Controller`, `@RestController`, and `@ControllerAdvice`, when those annotations exist.
 - `@FeignClient`, when OpenFeign is present.
 - Known job and scheduling stereotypes, when they can be detected without a hard dependency.
+- Test-only types under `basePackages`, such as `@TestConfiguration`, are not component-scanned. Explicit `@Import`, `@ContextConfiguration`, and a nested test configuration on the test class still apply. A hand-written `@ComponentScan` is unchanged.
 
 **Transport and Feign**
 
@@ -502,7 +503,7 @@ public TaskCenterClient taskCenterClient() {
 - The framework does not rewrite user bean `@Primary` metadata.
 - The framework does not choose between production and test data sources on the consumer's behalf.
 - The H2 database is isolated per JustTest `ApplicationContext` and active case.
-- Cleaned DDL is cached. The schema is cloned from a template database by default. Disable cloning with `justtest.schema.clone=false`.
+- Cleaned DDL is cached. The schema is cloned from a template database by default. Disable cloning with the JVM system property `-Djusttest.schema.clone=false`.
 - Each case database is released at case end. Schema initialization is retried after failure.
 - For MySQL `schema.sql` dumps, the cleaner strips common `SHOW CREATE TABLE` extras: table `ROW_FORMAT`, `UNSIGNED`, `ON UPDATE CURRENT_TIMESTAMP`, column `CHARACTER SET`, and `DEFAULT b'0'`. JustTest splits the original script using MySQL quoting and escaping rules, removes comments including `#` line comments, and cleans each statement.
 - The cleaner does not cover every MySQL dialect.
@@ -537,6 +538,7 @@ A bare `[A]`, `[R]`, `[D]` / `[D60]`, or `[J]` at the root of `response.yaml` as
 Field suffix flags are stage-specific:
 
 - `[C]` selects rows in `expect.yaml` and enables unordered List matching in `response.yaml`.
+- In `response.yaml`, `[C]` is valid only on an object that is a direct element of a List. A `[C]` field on a root or nested object fails immediately.
 - Once any List item uses `[C]`, every expected item must be an object with at least one `[C]` field.
 - JustTest rejects unordered expectations that mix keyed and unkeyed items.
 - `[CN]` applies only to `expect.yaml`.
@@ -591,7 +593,7 @@ For every YAML case JustTest performs:
 2. bind the case, create and initialize a fresh case database, and load `prepare.yaml`;
 3. reset and prewarm scoped mocks, inject `@JustMock` / `@JustSpy` fields, and configure case static mocks;
 4. execute user `@BeforeEach` methods;
-5. invoke matching `@BeforeCase("case-name")` methods and `beforeExecute`, execute the test, then call `afterExecute`. `afterExecute` still runs when the test throws; it is not called if `beforeExecute` failed. Then verify exception, result, and database data. If `afterExecute` itself throws, YAML verification is skipped and that exception is propagated (the original test exception is added as suppressed when present). An exception that is not declared in `expect_exception.yaml` and not handled by `verifyException` is rethrown after `afterExecute` and YAML verification;
+5. invoke matching `@BeforeCase("case-name")` methods and `beforeExecute`, execute the test, then call `afterExecute`. `afterExecute` still runs when the test throws; it is not called if `beforeExecute` failed. Then verify exception, result, and database data. If `afterExecute` itself throws, YAML verification is skipped and that exception is propagated (the original test exception is added as suppressed when present). An assertion failure thrown by the test is not a business exception: `expect_exception.yaml` does not match it, and that failure is what the test reports. An exception that is not declared in `expect_exception.yaml` and not handled by `verifyException` is rethrown after `afterExecute` and YAML verification. When verification of a business exception fails, the original exception stays attached to the verification failure;
 6. execute user `@AfterEach` methods;
 7. close static and scoped mocks and release the case database, retaining cleanup failures without hiding the original test failure.
 
@@ -713,7 +715,12 @@ A parallel failure is not automatically a JustTest isolation failure; first insp
 
 ## Changelog
 
-The current Maven Central release is `1.2.14`. The rules above match that release.
+The current Maven Central release is `1.2.14`. The rules above match that release, plus the upcoming 1.2.15 items in the changelog.
+
+- **1.2.15** (upcoming) — A `[C]` field in `response.yaml` is valid only on an object that is a direct List element. A `[C]` on a root or nested object fails immediately. An assertion failure thrown by the test is not matched by `expect_exception.yaml`. When verification of a business exception fails, the original exception stays attached. [Issue #166](https://github.com/cyAquarius/just-test/issues/166).
+- **1.2.15** (upcoming) — `@JustTestProject` component scan skips test-only configuration under `basePackages`, the same way a Boot application does. Explicit imports and nested test configuration still apply. [Issue #167](https://github.com/cyAquarius/just-test/issues/167).
+- **1.2.15** (upcoming) — Published module `url` and `scm` stay at the repository root. The publish check rejects a staged POM whose `url` or `scm` points at a module directory. [Issue #168](https://github.com/cyAquarius/just-test/issues/168).
+- **1.2.15** (upcoming) — Document that schema cloning is disabled with the JVM system property `-Djusttest.schema.clone=false`. [Issue #169](https://github.com/cyAquarius/just-test/issues/169).
 
 - **1.2.14** — Thread-scoped spies and real-bean intercepts keep Spring lifecycle callbacks on the real singleton’s own lifecycle. ThreadScope supports nested bean creation. [Issue #156](https://github.com/cyAquarius/just-test/issues/156).
 - **1.2.14** — Context caching distinguishes generic spy fields and preserves named and aliased thread-scoped bindings. Mock and spy definitions retain factory-method qualifiers. [Issue #157](https://github.com/cyAquarius/just-test/issues/157).

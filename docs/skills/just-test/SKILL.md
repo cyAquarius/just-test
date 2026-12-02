@@ -77,6 +77,7 @@ public class JustTestApplication {
 - `dataSource` 与 `transactionManager` 在名称空闲时注册为 JustTest 主 Bean 的别名；`dataSourceAliases` / `transactionManagerAliases` 给存量 `@Qualifier` / `@Transactional` 用。空白忽略、重复去重；目标名已被 Bean 或别名占用则跳过，不会覆盖。
 - 声明了 `mapperPackages` 但缺少 mybatis-spring 会 fail-fast；有 mybatis-spring 但未声明时，不会猜测扫描根。若存在 MyBatis / MyBatis-Plus 自动配置，`mybatis.*` 等属性会生效；应用自己的 `SqlSessionFactory` 优先。
 - `basePackages` 下其他 `@JustTestProject` 启动类与普通 `@SpringBootConfiguration` 一样会被排除。
+- `basePackages` 下的 `@TestConfiguration` / `@TestComponent` 不会被组件扫描进来。显式 `@Import`、`@ContextConfiguration` 和测试类里嵌套的测试配置仍然生效。
 - 若出现名为 `client` 的 OkHttp Bean，与 `@Resource private XxxClient client` 冲突，由项目关闭 OkHttp，或改 `@Resource(name=…)` / 字段名。不要指望框架默认关掉 OkHttp。
 
 ## 用例目录与 Java glue
@@ -199,6 +200,7 @@ class CreateJustTest extends OrderJustTestSupport {
 - 未加引号的 `true` / `false`（忽略大小写）是布尔值；只有普通十进制整数字面量会变成整数。`0123`、`10:30`、`NO` 保持字符串，需要原样时请加引号。
 - `prepare.yaml` / `expect.yaml` 的表名和列名只用字母、数字和下划线。框架会在生成的 SQL 里加引号，因此 `order`、`value` 这类关键字也可以用。
 - `response.yaml` 根上单独的 `[A]`、`[R]`、`[D]` / `[D60]`、`[J]` 对整个结果断言。根上单独的 `[N]` 跳过整个结果，且必须是唯一的根键。嵌套对象里 Flag 必须写在字段名后缀上；单独的 `[N]:` 之类是配置错误。
+- `[C]` 在 `response.yaml` 里只写在作为 List 直接元素的对象上。普通对象或嵌套对象上的 `[C]` 是配置错误，会立即失败，不会跳过断言。
 - `[C]` 一旦用在 List 上，每个预期元素都必须是对象，且至少有一个 `[C]` 字段。库表断言优先写明确的 `[C]`。`[C]` 和无 `[C]` 的兜底定位都必须只命中一行；兜底会把 null 字段写成 `IS NULL`。缺列即使期望为 null 也会失败。
 - `[J]` 比较 JSON 结构。数值按 BigDecimal 比较，`1` 与 `1.0` 相等。解析失败会报错，不会退回字符串比较。
 - YAML 重复 key 在解析时失败。`expect_exception.yaml` 存在但为空、没有 `type`，或出现 `type` / `message` 以外的键，都是配置错误，不会吞掉任意异常。

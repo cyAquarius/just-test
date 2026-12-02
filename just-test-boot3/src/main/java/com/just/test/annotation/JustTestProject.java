@@ -3,7 +3,9 @@ package com.just.test.annotation;
 import com.just.test.internal.project.JustTestProjectRegistrar;
 import com.just.test.internal.project.JustTestProjectTypeExcludeFilter;
 import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.FilterType;
@@ -20,7 +22,8 @@ import java.lang.annotation.Target;
  * {@link SpringBootConfiguration}、{@link EnableAutoConfiguration} 以及框架默认的
  * 组件扫描 / 可选 MyBatis 装配。
  *
- * <p>框架拥有默认 denylist（生产启动类、Web/API 边界、classpath 上的 Feign / 调度刻板类型）
+ * <p>框架拥有默认 denylist（生产启动类、Web/API 边界、classpath 上的 Feign / 调度刻板类型，
+ * 以及与 Boot 应用相同的测试配置和自动配置排除）
  * 以及 JustTest DataSource 别名；保留 {@code FeignAutoConfiguration} / {@code FeignContext}，
  * 但不默认关闭 OkHttp。项目只声明差异：{@code basePackages}、可选
  * {@code mapperPackages}、可选的 {@code dataSourceAliases} / {@code transactionManagerAliases}，
@@ -44,8 +47,11 @@ import java.lang.annotation.Target;
 @Documented
 @SpringBootConfiguration
 @EnableAutoConfiguration
-@ComponentScan(excludeFilters = @ComponentScan.Filter(
-        type = FilterType.CUSTOM, classes = JustTestProjectTypeExcludeFilter.class))
+@ComponentScan(excludeFilters = {
+        @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
+        @ComponentScan.Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class),
+        @ComponentScan.Filter(type = FilterType.CUSTOM, classes = JustTestProjectTypeExcludeFilter.class)
+})
 @Import(JustTestProjectRegistrar.class)
 public @interface JustTestProject {
 
@@ -97,8 +103,11 @@ public @interface JustTestProject {
 
     /** 框架内部使用。显式映射避免 Spring 5 按同名属性覆盖默认排除。 */
     @AliasFor(annotation = ComponentScan.class, attribute = "excludeFilters")
-    ComponentScan.Filter[] frameworkScanExclusions() default @ComponentScan.Filter(
-            type = FilterType.CUSTOM, classes = JustTestProjectTypeExcludeFilter.class);
+    ComponentScan.Filter[] frameworkScanExclusions() default {
+            @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
+            @ComponentScan.Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class),
+            @ComponentScan.Filter(type = FilterType.CUSTOM, classes = JustTestProjectTypeExcludeFilter.class)
+    };
 
     /**
      * 额外的组件扫描包含过滤器，叠加在默认 {@code @Component} 匹配之上。

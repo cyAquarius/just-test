@@ -149,11 +149,18 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
             lifecycle.beforeExecute(caseContext);
 
             TestAbortedException aborted = null;
+            Error testError = null;
             try {
                 // JUnit test-template 方法是 void；结果必须由测试调用 CaseContext#setResult。
                 invocation.proceed();
             } catch (TestAbortedException failure) {
                 aborted = failure;
+            } catch (Error failure) {
+                // AssertionError / AssertionFailedError / VirtualMachineError 是测试失败，
+                // 与 @BeforeCase 一样直接抛出，不进入 expect_exception 校验。
+                // afterExecute 仍执行：测试方法已经抛出。
+                testError = failure;
+                caseContext.setException(failure);
             } catch (Throwable failure) {
                 caseContext.setException(failure);
                 log.debug("[JustTest] Exception captured for case [{}]: {}",
@@ -169,6 +176,12 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
                     }
                     throw aborted;
                 }
+                if (testError != null) {
+                    if (testError != afterExecuteFailure) {
+                        afterExecuteFailure.addSuppressed(testError);
+                    }
+                    throw afterExecuteFailure;
+                }
                 if (caseContext.getException() != null
                         && caseContext.getException() != afterExecuteFailure) {
                     afterExecuteFailure.addSuppressed(caseContext.getException());
@@ -177,6 +190,9 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
             }
             if (aborted != null) {
                 throw aborted;
+            }
+            if (testError != null) {
+                throw testError;
             }
             verifyCase();
         } catch (Throwable failure) {
@@ -240,7 +256,7 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
                 message.append("  - ").append(failure).append("\n");
             }
             AssertionError error = new AssertionError(message.toString());
-            if (unexpectedException) {
+            if (caseContext.getException() != null) {
                 error.addSuppressed(caseContext.getException());
             }
             throw error;

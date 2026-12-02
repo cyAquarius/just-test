@@ -22,7 +22,7 @@ Maven Central 的 group 为 `io.github.cyaquarius`。当前已发布版本为 `1
 | Java / Spring Boot | 8 / 2.7.18 | 17 / 3.5.16 |
 | Java 包名 | `com.just.test` | `com.just.test` |
 | 已发布版本 | `1.2.14` | `1.2.14` |
-| 本地安装 | `1.2.14` | `1.2.14` |
+| 待发布 / 本地安装 | `1.2.15` | `1.2.15` |
 
 Java 8 / Boot 2：
 
@@ -40,7 +40,7 @@ Java 8 / Boot 2：
 - Central **只发布** `just-test-boot2` 与 `just-test-boot3`。
 - 公司私服已代理 Central 时，只需上面的依赖声明。
 - 环境访问不了 Central 时，可代理 Central，或把 boot2 / boot3 制品上传到私服 release 仓库，并保持 group 为 `io.github.cyaquarius`。
-- 基于本仓库开发仍用本地 `mvn install`，装到的是 `1.2.14`，与当前 Maven Central 已发布版本相同。版本记录见[变更记录](#changelog)。依赖基线见[兼容性](#compatibility)。
+- 基于本仓库开发仍用本地 `mvn install`，装到的是待发布的 `1.2.15`。版本记录见[变更记录](#changelog)。依赖基线见[兼容性](#compatibility)。
 
 <a id="capabilities"></a>
 
@@ -305,6 +305,7 @@ src/test/java/com/example/justtest/order/
 - 注解存在时的 `@Controller`、`@RestController`、`@ControllerAdvice`。
 - classpath 上有 OpenFeign 时的 `@FeignClient`。
 - 能在不引入硬依赖的前提下探测到的 Job / 调度刻板类型。
+- `basePackages` 下的测试专用类型（如 `@TestConfiguration`）不会被组件扫描进来。显式 `@Import`、`@ContextConfiguration`，以及测试类上嵌套的测试配置仍然生效。手写的 `@ComponentScan` 不变。
 
 **传输层与 Feign**
 
@@ -502,7 +503,7 @@ public TaskCenterClient taskCenterClient() {
 - 框架不会改写用户 Bean 的 `@Primary`。
 - 框架不会替消费方在生产数据源和测试数据源之间做选择。
 - H2 按 JustTest `ApplicationContext` 与活动 case 隔离。
-- 清理后的 DDL 会缓存。默认从模板数据库克隆 schema。用 `justtest.schema.clone=false` 关闭克隆。
+- 清理后的 DDL 会缓存。默认从模板数据库克隆 schema。用 JVM 系统属性 `-Djusttest.schema.clone=false` 关闭克隆。
 - case 结束时释放对应数据库。schema 初始化失败会重试。
 - 对于 MySQL 的 `schema.sql` dump，清理器会剥离常见的 `SHOW CREATE TABLE` 附加语法：表级 `ROW_FORMAT`、`UNSIGNED`、`ON UPDATE CURRENT_TIMESTAMP`、列级 `CHARACTER SET`、`DEFAULT b'0'`。脚本先按 MySQL 引号和转义规则拆分，再去除注释（包括 `#` 行注释）并清洗各条语句。
 - 不覆盖全部 MySQL 方言。
@@ -537,6 +538,7 @@ public TaskCenterClient taskCenterClient() {
 字段后缀 Flag 按阶段生效：
 
 - `[C]` 用于 `expect.yaml` 的行定位，以及 `response.yaml` 的 List 无序匹配。
+- 在 `response.yaml` 里，`[C]` 只写在作为 List 直接元素的对象上。根对象或嵌套对象上的 `[C]` 会立即失败。
 - List 中只要出现 `[C]`，每个预期元素都必须是对象，且至少有一个 `[C]` 字段。
 - 混合有定位键和无定位键的无序预期会被拒绝。
 - `[CN]` 只用于 `expect.yaml`。
@@ -591,7 +593,7 @@ sequenceDiagram
 2. 绑定 case，创建并初始化全新的 case 数据库，然后加载 `prepare.yaml`；
 3. 重置、预热 scoped mock，注入 `@JustMock` / `@JustSpy` 字段并配置 case 静态 Mock；
 4. 执行用户的 `@BeforeEach`；
-5. 调用匹配的 `@BeforeCase("case-name")` 与 `beforeExecute`，执行测试方法。测试抛出时仍调用 `afterExecute`；`beforeExecute` 失败时不调用 `afterExecute`。然后再进行异常、返回值和数据库验证。若 `afterExecute` 自身抛出，则跳过 YAML 验证并直接抛出该异常（若测试方法也抛过异常，会作为 suppressed 附加）。无 `expect_exception.yaml` 且 `verifyException` 未处理的异常会在 `afterExecute` 与 YAML 验证之后重新抛出；
+5. 调用匹配的 `@BeforeCase("case-name")` 与 `beforeExecute`，执行测试方法。测试抛出时仍调用 `afterExecute`；`beforeExecute` 失败时不调用 `afterExecute`。然后再进行异常、返回值和数据库验证。若 `afterExecute` 自身抛出，则跳过 YAML 验证并直接抛出该异常（若测试方法也抛过异常，会作为 suppressed 附加）。测试方法抛出的断言失败不是业务异常：`expect_exception.yaml` 不会匹配它，测试报告的就是这次失败。`afterExecute` 仍会执行。无 `expect_exception.yaml` 且 `verifyException` 未处理的异常会在 `afterExecute` 与 YAML 验证之后重新抛出。业务异常校验失败时，原始异常会附加在校验失败上；
 6. 执行用户的 `@AfterEach`；
 7. 关闭静态与 scoped mock，释放 case 数据库；清理失败不会掩盖原始测试失败。
 
@@ -713,7 +715,12 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 ## 变更记录
 
-当前 Maven Central 发布版本是 `1.2.14`。上面的规则对应该版本。
+当前 Maven Central 发布版本是 `1.2.14`。上面的规则对应该版本，以及变更记录里待发布的 1.2.15。
+
+- **1.2.15**（待发布）— `response.yaml` 的 `[C]` 只写在作为 List 直接元素的对象上。根对象或嵌套对象上的 `[C]` 会立即失败。测试方法抛出的断言失败不会被 `expect_exception.yaml` 匹配。业务异常校验失败时保留原始异常。[Issue #166](https://github.com/cyAquarius/just-test/issues/166)。
+- **1.2.15**（待发布）— `@JustTestProject` 的组件扫描不再纳入 `basePackages` 下的测试专用配置，与 Boot 应用一致。显式导入和嵌套的测试配置仍然生效。[Issue #167](https://github.com/cyAquarius/just-test/issues/167)。
+- **1.2.15**（待发布）— 发布模块的 `url` 与 `scm` 保持仓库根地址。暂存 POM 的 `url` 或 `scm` 若指向模块目录，发布检查会失败。[Issue #168](https://github.com/cyAquarius/just-test/issues/168)。
+- **1.2.15**（待发布）— 文档写明关闭 schema 克隆要用 JVM 系统属性 `-Djusttest.schema.clone=false`。[Issue #169](https://github.com/cyAquarius/just-test/issues/169)。
 
 - **1.2.14** — 线程级 spy 与真实 Bean 拦截不再把 Spring 初始化和销毁回调转给真实单例。ThreadScope 支持嵌套获取不同 Bean。 [Issue #156](https://github.com/cyAquarius/just-test/issues/156)。
 - **1.2.14** — 修复泛型 spy、命名及别名 mock 的 Context 缓存绑定。Bean 替换与包装保留工厂方法 qualifier。 [Issue #157](https://github.com/cyAquarius/just-test/issues/157)。

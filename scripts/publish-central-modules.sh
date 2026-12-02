@@ -40,6 +40,34 @@ ensure_central_credentials() {
   auth_header="Authorization: Bearer $(printf '%s:%s' "${CENTRAL_USERNAME}" "${CENTRAL_PASSWORD}" | base64 | tr -d '\n')"
 }
 
+require_repo_root_pom() {
+  local staged_pom="$1"
+  local repo_url="https://github.com/cyAquarius/just-test"
+  local repo_git="scm:git:${repo_url}.git"
+  if grep -Eq '/just-test-boot2|/just-test-boot3' "${staged_pom}"; then
+    echo "Staged POM url/scm points at a module directory: ${staged_pom}" >&2
+    exit 1
+  fi
+  if ! grep -Fq "<url>${repo_url}</url>" "${staged_pom}"; then
+    echo "Staged POM url is not the repository root: ${staged_pom}" >&2
+    exit 1
+  fi
+  if ! grep -Fq "<connection>${repo_git}</connection>" "${staged_pom}"; then
+    echo "Staged POM scm connection is not the repository root: ${staged_pom}" >&2
+    exit 1
+  fi
+  if ! grep -Fq "<developerConnection>${repo_git}</developerConnection>" "${staged_pom}"; then
+    echo "Staged POM scm developerConnection is not the repository root: ${staged_pom}" >&2
+    exit 1
+  fi
+  local url_count
+  url_count="$(grep -Foc "<url>${repo_url}</url>" "${staged_pom}" || true)"
+  if [[ "${url_count}" -lt 2 ]]; then
+    echo "Staged POM is missing the repository root project url or scm url: ${staged_pom}" >&2
+    exit 1
+  fi
+}
+
 write_checksums() {
   local file="$1"
   md5sum "$file" | awk '{print $1}' > "${file}.md5"
@@ -213,6 +241,7 @@ for module in just-test-boot2 just-test-boot3; do
     echo "Staged POM retains a parent or core dependency: ${staged_pom}" >&2
     exit 1
   fi
+  require_repo_root_pom "${staged_pom}"
   require_archive_entry "${staged_jar}" com/just/test/context/CaseContext.class
   require_archive_entry "${stage_dir}/${base}-sources.jar" com/just/test/context/CaseContext.java
   require_archive_entry "${stage_dir}/${base}-javadoc.jar" com/just/test/context/CaseContext.html

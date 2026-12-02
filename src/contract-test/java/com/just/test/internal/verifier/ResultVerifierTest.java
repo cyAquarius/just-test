@@ -105,6 +105,30 @@ class ResultVerifierTest {
     }
 
     @Test
+    void rejectsConditionFlagOutsideResponseListElement() {
+        Map<String, Object> matchingRoot = new LinkedHashMap<>();
+        matchingRoot.put("id", 123);
+        matchingRoot.put("status", "ok");
+        assertConditionFlagRejected(matchingRoot, "com/just/test/verifier/result/flag-c-map", "id[C]");
+
+        Map<String, Object> user = new LinkedHashMap<>();
+        user.put("id", 123);
+        Map<String, Object> matchingNested = new LinkedHashMap<>();
+        matchingNested.put("status", "ok");
+        matchingNested.put("user", user);
+        assertConditionFlagRejected(matchingNested, "com/just/test/verifier/result/flag-c-nested", "id[C]");
+
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("code", "abc");
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", 1);
+        item.put("name", "first");
+        item.put("profile", profile);
+        assertConditionFlagRejected(Collections.singletonList(item),
+                "com/just/test/verifier/result/flag-c-nested-in-list", "code[C]");
+    }
+
+    @Test
     void rejectsNestedBareFlagInEitherOrder() {
         Map<String, Object> actual = new LinkedHashMap<>();
         Map<String, Object> nested = new LinkedHashMap<>();
@@ -212,6 +236,15 @@ class ResultVerifierTest {
 
         assertTrue(asList.isEmpty(), asList.toString());
         assertTrue(asArray.isEmpty(), asArray.toString());
+    }
+
+    private static void assertConditionFlagRejected(Object actual, String casePath, String key) {
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> ResultVerifier.verify(actual, casePath));
+        String message = failure.getMessage();
+        assertTrue(message.contains(casePath + "/response.yaml"), message);
+        assertTrue(message.contains("[C] is only valid on a response List element"), message);
+        assertTrue(message.contains(key), message);
     }
 
     private static void assertUnknownResponse(String casePath, String field, String flag) {
