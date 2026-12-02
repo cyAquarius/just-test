@@ -143,10 +143,11 @@ public final class BuiltInMatchers {
         if (stage == null) {
             throw new IllegalArgumentException("[JustTest] Flag stage is required");
         }
-        walkFlags(node, stage, caseLocation, true);
+        walkFlags(node, stage, caseLocation, true, false);
     }
 
-    private static void walkFlags(Object node, FlagStage stage, String caseLocation, boolean root) {
+    private static void walkFlags(Object node, FlagStage stage, String caseLocation,
+                                  boolean root, boolean listElement) {
         if (node instanceof Map) {
             Map<?, ?> map = (Map<?, ?>) node;
             for (Map.Entry<?, ?> entry : map.entrySet()) {
@@ -155,15 +156,31 @@ public final class BuiltInMatchers {
                     requireKnownFlag(key, stage, caseLocation);
                     if (stage == FlagStage.RESPONSE) {
                         requireValidResponseKey(key, root, map.size(), caseLocation);
+                        requireResponseConditionOnListElement(key, listElement, caseLocation);
                     }
                 }
-                walkFlags(entry.getValue(), stage, caseLocation, false);
+                walkFlags(entry.getValue(), stage, caseLocation, false, false);
             }
         } else if (node instanceof List) {
             for (Object item : (List<?>) node) {
-                walkFlags(item, stage, caseLocation, false);
+                walkFlags(item, stage, caseLocation, false, true);
             }
         }
+    }
+
+    /**
+     * {@code [C]} 只用于 {@code response.yaml} 的 List 元素定位。
+     * 根对象或嵌套对象上的 {@code [C]} 立即失败，不当成精确断言，也不静默跳过。
+     */
+    private static void requireResponseConditionOnListElement(String key, boolean listElement,
+                                                              String caseLocation) {
+        if (!FLAG_C.equals(extractFlag(key)) || listElement) {
+            return;
+        }
+        String location = caseLocation == null || caseLocation.trim().isEmpty()
+                ? "(unknown)" : caseLocation;
+        throw new IllegalArgumentException("[JustTest] " + location
+                + ": [C] is only valid on a response List element: " + key);
     }
 
     private static void requireValidResponseKey(String key, boolean root, int keyCount, String caseLocation) {

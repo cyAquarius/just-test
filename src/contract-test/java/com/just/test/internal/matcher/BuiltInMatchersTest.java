@@ -206,7 +206,9 @@ class BuiltInMatchersTest {
         for (String flag : accepted) {
             ok.put("col[" + flag + "]", 1);
         }
-        BuiltInMatchers.requireKnownFlags(ok, stage, "case/file.yaml");
+        // response.yaml 的 [C] 只允许出现在 List 元素上。
+        Object node = stage == BuiltInMatchers.FlagStage.RESPONSE ? Arrays.asList(ok) : ok;
+        BuiltInMatchers.requireKnownFlags(node, stage, "case/file.yaml");
 
         for (String flag : rejected) {
             Map<String, Object> bad = new LinkedHashMap<>();
