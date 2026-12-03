@@ -259,6 +259,9 @@ public class ResultVerifier {
             } else {
                 failures.add(String.format("[%s]: expected object but got <%s>", path, actualItem));
             }
+        } else if (expectItem instanceof List) {
+            // 元素本身仍是 List 时递归比较，不能落到 toString。转换失败由 verifyList 报类型错误。
+            failures.addAll(verifyList(actualItem, (List<Object>) expectItem, path));
         } else {
             compareSimple(expectItem, actualItem, path, failures);
         }
@@ -308,7 +311,12 @@ public class ResultVerifier {
                 continue;
             }
 
-            Object actualValue = actualMap == null ? null : actualMap.get(fieldName);
+            // 缺失与存在且为 null 不是一回事。[N] 已在上面跳过，裸 null 不能当成字段可以不存在。
+            if (actualMap == null || !actualMap.containsKey(fieldName)) {
+                failures.add(String.format("[%s]: missing field", fieldPath));
+                continue;
+            }
+            Object actualValue = actualMap.get(fieldName);
 
             // A/R/D/J — 统一 matcher flag 分发
             String matcherResult = BuiltInMatchers.assertMatcherFlag(flag, expectValue, actualValue, fieldPath);
@@ -387,7 +395,11 @@ public class ResultVerifier {
         }
         try {
             // 与 toMap 一样按字段序列化，没有 getter 的 POJO 在两条路径上看到同一组字段。
+            // 只有 JSON 数组才是 List。字符串会被序列化成 JSON 字符串，不能再解析成单元素列表。
             String json = JSON.toJSONString(obj, JSONWriter.Feature.FieldBased);
+            if (json == null || json.isEmpty() || json.charAt(0) != '[') {
+                return null;
+            }
             return JSON.parseArray(json, Object.class);
         } catch (Exception e) {
             log.warn("[JustTest] Failed to convert object to List: {}", e.getMessage());

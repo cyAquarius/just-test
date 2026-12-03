@@ -170,7 +170,7 @@ YAML 与测试类放在同一棵 `src/test/java` 树时，消费工程 POM 增�
 </testResources>
 ```
 
-- `src/test/resources` 留给 `schema.sql` / `application-test.yml`。 MySQL dump 会先按 MySQL 引号和转义规则切分（含 `#` 行注释）再清理；`DATE_FORMAT` 的格式参数必须是字符串字面量，`%M` 为英文月份名。 每个 case 的 `REQUIRES_NEW` 使用独立连接。
+- `src/test/resources` 留给 `schema.sql` / `application-test.yml`。 MySQL dump 会先按 MySQL 引号和转义规则切分（含 `#` 行注释）再清理；`DATE_FORMAT` 的格式参数必须是字符串字面量，`%M` 为英文月份名。应用自己声明的 MyBatis 工厂和自动配置创建的工厂都会改写 `IF(...)` 与 `DATE_FORMAT(...)`。 每个 case 的 `REQUIRES_NEW` 使用独立连接。
 - YAML 也可以按同一包路径放在 `src/test/resources`。发现路径不变。
 - 每个 case 子目录按需要放 yaml，不必五个文件都写。
 
@@ -247,10 +247,11 @@ class CreateJustTest extends OrderJustTestSupport {
 - 未加引号的 `true` / `false`（忽略大小写）是布尔值；只有普通十进制整数字面量会变成整数。`0123`、`10:30`、`NO` 保持字符串，需要原样时请加引号。
 - `prepare.yaml` / `expect.yaml` 的表名和列名只用字母、数字和下划线。框架会在生成的 SQL 里加引号，因此 `order`、`value` 这类关键字也可以用。
 - `response.yaml` 根上单独的 `[A]`、`[R]`、`[D]` / `[D60]`、`[J]` 对整个结果断言。根上单独的 `[N]` 跳过整个结果，且必须是唯一的根键。嵌套对象里 Flag 必须写在字段名后缀上；单独的 `[N]:` 之类是配置错误。
-- `[C]` 在 `response.yaml` 里只写在作为 List 直接元素的对象上。普通对象或嵌套对象上的 `[C]` 是配置错误，会立即失败，不会跳过断言。
+- `[C]` 在 `response.yaml` 里只写在作为 List 直接元素的对象上。普通对象或嵌套对象上的 `[C]` 是配置错误，会立即失败，不会跳过断言。元素本身仍是 List 时按列表比较，内层 List 的直接元素对象可以写 `[C]`。
 - `[C]` 一旦用在 List 上，每个预期元素都必须是对象，且至少有一个 `[C]` 字段。
 - 库表断言优先写明确的 `[C]`。`[C]` 和无 `[C]` 的兜底定位都必须只命中一行；兜底会把 null 字段写成 `IS NULL`。缺列即使期望为 null 也会失败。
-- `[J]` 比较 JSON 结构。数值按 BigDecimal 比较，`1` 与 `1.0` 相等。解析失败会报错，不会退回字符串比较。
+- `response.yaml` 里期望为 null 的字段必须存在且值为 null。字段缺失会失败。要忽略可能不存在的字段请写 `[N]`。不检查实际结果里多出来的字段。
+- `[J]` 比较 JSON 结构。数值按 BigDecimal 比较，`1` 与 `1.0` 相等。解析失败会报错，不会退回字符串比较。实际值可以是 JSON 文本、UTF-8 字节、Clob，或已经解析好的 Map / List；其他对象先序列化成 JSON。
 - YAML 重复 key 在解析时失败。`expect_exception.yaml` 存在但为空、没有 `type`，或出现 `type` / `message` 以外的键，都是配置错误，不会吞掉任意异常。
 - Flag 区分大小写。未知、拼错或用错阶段（如 `[cn]`、`[CC]`）会立即失败，错误里有字段名、case 路径和该阶段合法 Flag。
 

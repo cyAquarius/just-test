@@ -9,10 +9,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.AnnotationAttributes;
+import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.env.Profiles;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.Resource;
@@ -23,6 +25,9 @@ import org.springframework.core.type.ClassMetadata;
 import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.core.type.filter.AssignableTypeFilter;
+import org.springframework.core.type.filter.RegexPatternTypeFilter;
+import org.springframework.core.type.filter.TypeFilter;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.ContextConfigurationAttributes;
@@ -34,6 +39,7 @@ import org.springframework.util.ClassUtils;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedElement;
+import java.util.regex.Pattern;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -73,10 +79,12 @@ final class JustMockKnownSources {
 
     private final List<BeanCandidate> beans;
     private final Set<Class<?>> feignTypes;
+    private final boolean scanUncertain;
 
-    private JustMockKnownSources(List<BeanCandidate> beans, Set<Class<?>> feignTypes) {
+    private JustMockKnownSources(List<BeanCandidate> beans, Set<Class<?>> feignTypes, boolean scanUncertain) {
         this.beans = beans;
         this.feignTypes = feignTypes;
+        this.scanUncertain = scanUncertain;
     }
 
     static JustMockKnownSources forTest(Class<?> testClass, List<ContextConfigurationAttributes> attributes) {
@@ -98,6 +106,10 @@ final class JustMockKnownSources {
      * Feign 工厂 Bean 的运行时名字不一定等于简单类名，因此带 name 的 Feign 声明留在缓存 key 里。
      */
     boolean isConfidentBind(JustMockDefinition definition) {
+        // 扫描过滤里有分类阶段无法可靠复现的条件时，宁可把 @JustMock 留在缓存 key 里。
+        if (scanUncertain) {
+            return false;
+        }
         if (definition == null || definition.isSpy() || definition.hasQualifierAnnotations()) {
             return false;
         }
@@ -165,7 +177,7 @@ final class JustMockKnownSources {
             collector.consumeRoot(root);
         }
         collector.finishStructure();
-        return new JustMockKnownSources(collector.beans, collector.feignTypes);
+        return new JustMockKnownSources(collector.beans, collector.feignTypes, collector.scanUncertain);
     }
 
     private static LinkedHashSet<Class<?>> configurationRoots(Class<?> testClass,
@@ -372,6 +384,8 @@ final class JustMockKnownSources {
         private final Set<Class<?>> feignTypes = new LinkedHashSet<Class<?>>();
         private final Set<String> scanPackages = new LinkedHashSet<String>();
         private final List<Class<?>> projectRoots = new ArrayList<Class<?>>();
+        private final List<ComponentScanRequest> componentScans = new ArrayList<ComponentScanRequest>();
+        private boolean scanUncertain;
         private boolean autoMockFeign;
         private final Set<Class<?>> feignExcludes = new LinkedHashSet<Class<?>>();
         private final Set<Class<?>> componentExcludes = new LinkedHashSet<Class<?>>();
@@ -395,14 +409,19 @@ final class JustMockKnownSources {
                 }
                 addClasses(feignExcludes, project.getClassArray("autoMockFeignClientExcludes"));
                 addClasses(componentExcludes, project.getClassArray("excludeClasses"));
+                componentScans.add(ComponentScanRequest.forProject(root, project));
             } else {
-                addPackages(componentScanPackages(root));
+                ComponentScanRequest request = ComponentScanRequest.forStartup(root);
+                if (request != null) {
+                    addPackages(request.packages.toArray(new String[request.packages.size()]));
+                    componentScans.add(request);
+                }
             }
             visitClass(root);
         }
 
         private void finishStructure() {
-            if (!scanPackages.isEmpty()) {
+            if (!componentScans.isEmpty()) {
                 scanComponents();
             }
             if (autoMockFeign) {
@@ -474,27 +493,43 @@ final class JustMockKnownSources {
         }
 
         private void scanComponents() {
-            ClassPathScanningCandidateComponentProvider scanner =
-                    new ClassPathScanningCandidateComponentProvider(true, environment);
-            scanner.setResourceLoader(new PathMatchingResourcePatternResolver(classLoader));
-            if (!projectRoots.isEmpty()) {
-                Class<?>[] excludes = componentExcludes.toArray(new Class<?>[componentExcludes.size()]);
-                scanner.addExcludeFilter(new JustTestProjectTypeExcludeFilter(
-                        projectRoots.get(0).getName(), excludes, classLoader));
-            } else {
-                scanner.addExcludeFilter((reader, factory) -> reader.getAnnotationMetadata()
-                        .isAnnotated("org.springframework.boot.test.context.TestComponent"));
-            }
-            for (String basePackage : scanPackages) {
-                Set<BeanDefinition> candidates = scanner.findCandidateComponents(basePackage);
-                for (BeanDefinition candidate : candidates) {
-                    Class<?> type = loadClass(candidate.getBeanClassName(), classLoader);
-                    if (type == null) {
-                        continue;
+            for (int i = 0; i < componentScans.size(); i++) {
+                ComponentScanRequest request = componentScans.get(i);
+                if (request.uncertain) {
+                    scanUncertain = true;
+                }
+                if (request.packages.isEmpty()) {
+                    continue;
+                }
+                ClassPathScanningCandidateComponentProvider scanner =
+                        new ClassPathScanningCandidateComponentProvider(request.useDefaultFilters, environment);
+                scanner.setResourceLoader(new PathMatchingResourcePatternResolver(classLoader));
+                if (!projectRoots.isEmpty()) {
+                    Class<?>[] excludes = componentExcludes.toArray(new Class<?>[componentExcludes.size()]);
+                    scanner.addExcludeFilter(new JustTestProjectTypeExcludeFilter(
+                            projectRoots.get(0).getName(), excludes, classLoader));
+                } else {
+                    scanner.addExcludeFilter((reader, factory) -> reader.getAnnotationMetadata()
+                            .isAnnotated("org.springframework.boot.test.context.TestComponent"));
+                }
+                for (int f = 0; f < request.excludes.size(); f++) {
+                    scanner.addExcludeFilter(request.excludes.get(f));
+                }
+                for (int f = 0; f < request.includes.size(); f++) {
+                    scanner.addIncludeFilter(request.includes.get(f));
+                }
+                for (int p = 0; p < request.packages.size(); p++) {
+                    String basePackage = request.packages.get(p);
+                    Set<BeanDefinition> candidates = scanner.findCandidateComponents(basePackage);
+                    for (BeanDefinition candidate : candidates) {
+                        Class<?> type = loadClass(candidate.getBeanClassName(), classLoader);
+                        if (type == null || visited.contains(type.getName())) {
+                            continue;
+                        }
+                        beans.add(new BeanCandidate(type, candidate.getBeanClassName(),
+                                Collections.emptyList(), false, false));
+                        visitClass(type);
                     }
-                    beans.add(new BeanCandidate(type, candidate.getBeanClassName(),
-                            Collections.emptyList(), false, false));
-                    visitClass(type);
                 }
             }
         }
@@ -632,6 +667,206 @@ final class JustMockKnownSources {
                     target.add(type);
                 }
             }
+        }
+    }
+
+    /**
+     * 一次组件扫描里能在分类阶段可靠复现的过滤器。
+     * {@code ASSIGNABLE_TYPE}、{@code ANNOTATION}、{@code REGEX} 会装到扫描器上。
+     * {@code CUSTOM}（例如需要 BeanFactory 的 {@code TypeExcludeFilter}）和 {@code ASPECTJ}
+     * 不能假装已经应用，调用方必须把 {@code uncertain} 当成“不能确定绑定”。
+     */
+    private static final class ComponentScanRequest {
+        private final List<String> packages;
+        private final boolean useDefaultFilters;
+        private final List<TypeFilter> includes;
+        private final List<TypeFilter> excludes;
+        private final boolean uncertain;
+
+        private ComponentScanRequest(List<String> packages, boolean useDefaultFilters,
+                                     List<TypeFilter> includes, List<TypeFilter> excludes,
+                                     boolean uncertain) {
+            this.packages = packages;
+            this.useDefaultFilters = useDefaultFilters;
+            this.includes = includes;
+            this.excludes = excludes;
+            this.uncertain = uncertain;
+        }
+
+        private static ComponentScanRequest forStartup(Class<?> root) {
+            AnnotationAttributes scan = Collector.annotationAttributes(root, ComponentScan.class.getName());
+            if (scan == null) {
+                return null;
+            }
+            int scans = AnnotatedElementUtils.findMergedRepeatableAnnotations(root, ComponentScan.class).size();
+            return fromFilters(Collector.componentScanPackages(root), scan, null, scans > 1);
+        }
+
+        private static ComponentScanRequest forProject(Class<?> root, AnnotationAttributes project) {
+            AnnotationAttributes scan = Collector.annotationAttributes(root, ComponentScan.class.getName());
+            int scans = AnnotatedElementUtils.findMergedRepeatableAnnotations(root, ComponentScan.class).size();
+            String[] packages = project.getStringArray("basePackages");
+            if (packages.length == 0) {
+                packages = project.getStringArray("value");
+            }
+            boolean missingScan = scan == null;
+            return fromFilters(packages, scan, project.get("excludeFilters"), scans > 1 || missingScan);
+        }
+
+        private static ComponentScanRequest fromFilters(String[] packages, AnnotationAttributes scan,
+                                                        Object extraExcludes, boolean alreadyUncertain) {
+            List<String> packageList = new ArrayList<String>();
+            if (packages != null) {
+                for (int i = 0; i < packages.length; i++) {
+                    if (packages[i] != null && !packages[i].trim().isEmpty()) {
+                        packageList.add(packages[i].trim());
+                    }
+                }
+            }
+            List<TypeFilter> includes = new ArrayList<TypeFilter>();
+            List<TypeFilter> excludes = new ArrayList<TypeFilter>();
+            boolean uncertain = alreadyUncertain;
+            boolean useDefaultFilters = true;
+            if (scan != null) {
+                useDefaultFilters = scan.getBoolean("useDefaultFilters");
+                uncertain = mirror(scan.get("excludeFilters"), true, includes, excludes) || uncertain;
+                uncertain = mirror(scan.get("includeFilters"), false, includes, excludes) || uncertain;
+            }
+            uncertain = mirror(extraExcludes, true, includes, excludes) || uncertain;
+            return new ComponentScanRequest(packageList, useDefaultFilters, includes, excludes, uncertain);
+        }
+
+        /**
+         * 合并注解里的过滤器有时是 {@link AnnotationAttributes}，有时是注解实例。
+         * 两种都读，读失败则视为无法复现，不能把异常抛出后误留或误删缓存 key。
+         */
+        private static boolean mirror(Object filters, boolean exclude,
+                                      List<TypeFilter> includes, List<TypeFilter> excludes) {
+            if (!(filters instanceof Object[])) {
+                return false;
+            }
+            Object[] values = (Object[]) filters;
+            boolean uncertain = false;
+            for (int i = 0; i < values.length; i++) {
+                FilterView view = FilterView.read(values[i]);
+                if (view == null) {
+                    uncertain = true;
+                    continue;
+                }
+                if (view.type == FilterType.ANNOTATION) {
+                    addAnnotationFilters(view.classes, exclude, includes, excludes);
+                } else if (view.type == FilterType.ASSIGNABLE_TYPE) {
+                    addAssignableFilters(view.classes, exclude, includes, excludes);
+                } else if (view.type == FilterType.REGEX) {
+                    addRegexFilters(view.patterns, exclude, includes, excludes);
+                } else if (hasFilterTarget(view.classes, view.patterns)) {
+                    uncertain = true;
+                }
+            }
+            return uncertain;
+        }
+
+        private static final class FilterView {
+            private final FilterType type;
+            private final Class<?>[] classes;
+            private final String[] patterns;
+
+            private FilterView(FilterType type, Class<?>[] classes, String[] patterns) {
+                this.type = type;
+                this.classes = classes == null ? new Class<?>[0] : classes;
+                this.patterns = patterns == null ? new String[0] : patterns;
+            }
+
+            private static FilterView read(Object value) {
+                try {
+                    if (value instanceof AnnotationAttributes) {
+                        AnnotationAttributes attributes = (AnnotationAttributes) value;
+                        return new FilterView(attributes.getEnum("type"),
+                                attributes.getClassArray("classes"), attributes.getStringArray("pattern"));
+                    }
+                    if (value instanceof ComponentScan.Filter) {
+                        ComponentScan.Filter filter = (ComponentScan.Filter) value;
+                        return new FilterView(filter.type(), filter.classes(), filter.pattern());
+                    }
+                    if (value instanceof Annotation) {
+                        AnnotationAttributes attributes = AnnotationAttributes.fromMap(
+                                AnnotationUtils.getAnnotationAttributes((Annotation) value));
+                        if (attributes == null) {
+                            return null;
+                        }
+                        return new FilterView(attributes.getEnum("type"),
+                                attributes.getClassArray("classes"), attributes.getStringArray("pattern"));
+                    }
+                    return null;
+                } catch (RuntimeException ex) {
+                    return null;
+                }
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        private static void addAnnotationFilters(Class<?>[] classes, boolean exclude,
+                                                 List<TypeFilter> includes, List<TypeFilter> excludes) {
+            if (classes == null) {
+                return;
+            }
+            for (int i = 0; i < classes.length; i++) {
+                if (classes[i] != null && classes[i].isAnnotation()) {
+                    TypeFilter created = new AnnotationTypeFilter((Class<? extends Annotation>) classes[i]);
+                    add(exclude, created, includes, excludes);
+                }
+            }
+        }
+
+        private static void addAssignableFilters(Class<?>[] classes, boolean exclude,
+                                                 List<TypeFilter> includes, List<TypeFilter> excludes) {
+            if (classes == null) {
+                return;
+            }
+            for (int i = 0; i < classes.length; i++) {
+                if (classes[i] != null) {
+                    add(exclude, new AssignableTypeFilter(classes[i]), includes, excludes);
+                }
+            }
+        }
+
+        private static void addRegexFilters(String[] patterns, boolean exclude,
+                                            List<TypeFilter> includes, List<TypeFilter> excludes) {
+            if (patterns == null) {
+                return;
+            }
+            for (int i = 0; i < patterns.length; i++) {
+                if (patterns[i] != null && !patterns[i].isEmpty()) {
+                    add(exclude, new RegexPatternTypeFilter(Pattern.compile(patterns[i])), includes, excludes);
+                }
+            }
+        }
+
+        private static void add(boolean exclude, TypeFilter filter,
+                                List<TypeFilter> includes, List<TypeFilter> excludes) {
+            if (exclude) {
+                excludes.add(filter);
+            } else {
+                includes.add(filter);
+            }
+        }
+
+        private static boolean hasFilterTarget(Class<?>[] classes, String[] patterns) {
+            if (classes != null) {
+                for (int i = 0; i < classes.length; i++) {
+                    if (classes[i] != null) {
+                        return true;
+                    }
+                }
+            }
+            if (patterns != null) {
+                for (int i = 0; i < patterns.length; i++) {
+                    if (patterns[i] != null && !patterns[i].isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
     }
 

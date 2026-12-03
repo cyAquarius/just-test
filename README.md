@@ -385,6 +385,7 @@ sequenceDiagram
 - If the resolved target is already a thread-scoped mock from a `@ThreadScopedMock` `@Bean`, or from `@JustTestProject(autoMockFeignClients = true)`, the field only binds to that mock.
 - JustTest does not register another bean definition.
 - That declaration is not part of the Spring Test context cache key.
+- If the startup class's component scan excludes that thread-scoped mock, the declaration stays in the cache key. A custom scan filter that cannot be reproduced reliably when the cache key is decided also keeps the declaration in the key, so two test classes do not share the wrong context.
 - Classes that bind different subsets of those existing mocks share one `ApplicationContext`.
 - Injection unwraps the scoped proxy, so `when(field...)` and `doReturn(...).when(field)` stub the field directly.
 - Per-case reset is unchanged.
@@ -514,6 +515,7 @@ public TaskCenterClient taskCenterClient() {
 ### MySQL-to-H2 rewrites
 
 - MyBatis test SQL gets a narrow rewrite: `IF(...)` becomes `CASEWHEN(...)`, and `DATE_FORMAT(...)` becomes `FORMATDATETIME(...)`.
+- Mapper SQL is rewritten for both an application-declared MyBatis factory and a factory created by MyBatis auto-configuration.
 - The `DATE_FORMAT` rewrite runs through the MyBatis `StatementHandler` interceptor. The format argument must be a string literal, and `%M` returns English month names.
 - Plain `JdbcTemplate` SQL is not rewritten unless it goes through that interceptor.
 - Legacy double-quoted string literals are supported inside known string functions and on the right side of comparison operators.
@@ -538,7 +540,8 @@ A bare `[A]`, `[R]`, `[D]` / `[D60]`, or `[J]` at the root of `response.yaml` as
 Field suffix flags are stage-specific:
 
 - `[C]` selects rows in `expect.yaml` and enables unordered List matching in `response.yaml`.
-- In `response.yaml`, `[C]` is valid only on an object that is a direct element of a List. A `[C]` field on a root or nested object fails immediately.
+- In `response.yaml`, `[C]` is valid only on an object that is a direct element of a List. A `[C]` field on a root or nested object fails immediately. A List element that is itself a List is compared as a list, and `[C]` is valid on the inner list's direct element objects.
+- A response field expected to be null must be present and null. A missing field fails even when the expected value is null. Use `[N]` to ignore a field that may be absent. Extra fields on the actual result are not rejected. A missing database column fails the same way when the expected value is null.
 - Once any List item uses `[C]`, every expected item must be an object with at least one `[C]` field.
 - JustTest rejects unordered expectations that mix keyed and unkeyed items.
 - `[CN]` applies only to `expect.yaml`.
@@ -553,12 +556,12 @@ Field suffix flags are stage-specific:
 | `[R]` | Regular-expression match. |
 | `[A]` | Non-null assertion. |
 | `[D]` / `[D60]` | Actual time is within N seconds of *now* (default 60). The YAML expected value is not compared. |
-| `[J]` | JSON structural comparison. |
+| `[J]` | JSON structural comparison. The actual value may be JSON text, UTF-8 bytes, a Clob, or an already parsed Map or List. Other objects are serialized to JSON before comparison. |
 | `[F]` | Raw database function in `prepare.yaml`, such as `NOW()`. |
 
 Flags are case-sensitive. An unknown flag such as `[cn]` or `[CC]`, or a flag used outside its stage, fails immediately. The error names the field, the case path, and the flags legal for that stage.
 
-For database expectations, prefer explicit `[C]` fields so the intended row is unambiguous. Both `[C]` and fallback row selection must match a single row. Fallback selection uses `IS NULL` for null fields. A `[C]` key in an unordered List must also identify a single element. `[J]` compares JSON structure; numeric values match as BigDecimal, so `1` and `1.0` are equal, and JSON that cannot be parsed is an error.
+For database expectations, prefer explicit `[C]` fields so the intended row is unambiguous. Both `[C]` and fallback row selection must match a single row. Fallback selection uses `IS NULL` for null fields. A `[C]` key in an unordered List must also identify a single element. `[J]` compares JSON structure; numeric values match as BigDecimal, so `1` and `1.0` are equal, and JSON that cannot be parsed is an error. A string or other character sequence is parsed as JSON text, `byte[]` is read as UTF-8, a Clob is read as characters, a Map or List is compared as a structure, and any other object is serialized to JSON first.
 
 Exact comparison drops a trailing `.0` from a `java.sql.Timestamp` on both the database and result paths, so YAML `2026-11-13 10:00:00` matches `2026-11-13 10:00:00.0`. `[D]` parses an actual timestamp string with ISO instant, offset date-time, and local date-time formatters before `yyyy-MM-dd HH:mm:ss`; a local date-time uses the system default zone.
 
@@ -593,7 +596,7 @@ For every YAML case JustTest performs:
 2. bind the case, create and initialize a fresh case database, and load `prepare.yaml`;
 3. reset and prewarm scoped mocks, inject `@JustMock` / `@JustSpy` fields, and configure case static mocks;
 4. execute user `@BeforeEach` methods;
-5. invoke matching `@BeforeCase("case-name")` methods and `beforeExecute`, execute the test, then call `afterExecute`. `afterExecute` still runs when the test throws; it is not called if `beforeExecute` failed. Then verify exception, result, and database data. If `afterExecute` itself throws, YAML verification is skipped and that exception is propagated (the original test exception is added as suppressed when present). An assertion failure thrown by the test is not a business exception: `expect_exception.yaml` does not match it, and that failure is what the test reports. An exception that is not declared in `expect_exception.yaml` and not handled by `verifyException` is rethrown after `afterExecute` and YAML verification. When verification of a business exception fails, the original exception stays attached to the verification failure;
+5. invoke matching `@BeforeCase("case-name")` methods and `beforeExecute`, execute the test, then call `afterExecute`. `afterExecute` still runs when the test throws; it is not called if `beforeExecute` failed. Then verify exception, result, and database data. If `afterExecute` itself throws, YAML verification is skipped and that exception is propagated (the original test exception is added as suppressed when present). An assertion failure thrown by the test is not a business exception: `expect_exception.yaml` does not match it, and that failure is what the test reports. An exception that is not declared in `expect_exception.yaml` and not handled by `verifyException` is rethrown after `afterExecute` and YAML verification. When verification of a business exception fails, the original exception stays attached to the verification failure. When a built-in verifier fails because of a configuration error (an empty `expect_exception.yaml`, or a `response.yaml` / `expect.yaml` that cannot be parsed), that configuration error stays the primary failure and the original case exception is attached as suppressed;
 6. execute user `@AfterEach` methods;
 7. close static and scoped mocks and release the case database, retaining cleanup failures without hiding the original test failure.
 
@@ -721,6 +724,11 @@ The current Maven Central release is `1.2.14`. The rules above match that releas
 - **1.2.15** (upcoming) — `@JustTestProject` component scan skips test-only configuration under `basePackages`, the same way a Boot application does. Explicit imports and nested test configuration still apply. [Issue #167](https://github.com/cyAquarius/just-test/issues/167).
 - **1.2.15** (upcoming) — Published module `url` and `scm` stay at the repository root. The publish check rejects a staged POM whose `url` or `scm` points at a module directory. [Issue #168](https://github.com/cyAquarius/just-test/issues/168).
 - **1.2.15** (upcoming) — Document that schema cloning is disabled with the JVM system property `-Djusttest.schema.clone=false`. [Issue #169](https://github.com/cyAquarius/just-test/issues/169).
+- **1.2.15** (upcoming) — Nested lists in `response.yaml` compare as lists, and `[C]` is valid on a direct element of an inner list. `[J]` accepts JSON text, UTF-8 bytes, Clob values, and Map, List, or ordinary objects. [Issue #171](https://github.com/cyAquarius/just-test/issues/171).
+- **1.2.15** (upcoming) — `IF(...)` and `DATE_FORMAT(...)` are rewritten for both an application-declared MyBatis factory and a factory created by auto-configuration. [Issue #172](https://github.com/cyAquarius/just-test/issues/172).
+- **1.2.15** (upcoming) — A `response.yaml` field expected to be null must be present. A missing field fails; `[N]` still skips that field. A present null passes. [Issue #173](https://github.com/cyAquarius/just-test/issues/173).
+- **1.2.15** (upcoming) — When component scan excludes a thread-scoped mock, or uses a custom filter that cannot be reproduced reliably, `@JustMock` stays in the context cache key. [Issue #174](https://github.com/cyAquarius/just-test/issues/174).
+- **1.2.15** (upcoming) — A configuration error from the built-in exception, result, or database verifier stays the primary failure and keeps the original case exception. [Issue #175](https://github.com/cyAquarius/just-test/issues/175).
 
 - **1.2.14** — Thread-scoped spies and real-bean intercepts keep Spring lifecycle callbacks on the real singleton’s own lifecycle. ThreadScope supports nested bean creation. [Issue #156](https://github.com/cyAquarius/just-test/issues/156).
 - **1.2.14** — Context caching distinguishes generic spy fields and preserves named and aliased thread-scoped bindings. Mock and spy definitions retain factory-method qualifiers. [Issue #157](https://github.com/cyAquarius/just-test/issues/157).

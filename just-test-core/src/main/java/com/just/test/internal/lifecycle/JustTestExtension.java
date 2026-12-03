@@ -233,17 +233,19 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
 
         boolean exceptionHandled = verifyHook(() -> lifecycle.verifyException(caseContext));
         if (!exceptionHandled) {
-            if (caseContext.getException() != null) {
-                failures.addAll(ExceptionVerifier.verify(caseContext.getException(), casePath));
-            } else if (ExceptionVerifier.hasExpectException(casePath)) {
-                failures.add("[exception]: expected exception but none was thrown");
-            }
+            verifyBuiltIn(() -> {
+                if (caseContext.getException() != null) {
+                    failures.addAll(ExceptionVerifier.verify(caseContext.getException(), casePath));
+                } else if (ExceptionVerifier.hasExpectException(casePath)) {
+                    failures.add("[exception]: expected exception but none was thrown");
+                }
+            });
         }
         if (!verifyHook(() -> lifecycle.verifyResult(caseContext))) {
-            failures.addAll(ResultVerifier.verify(caseContext.getResult(), casePath));
+            verifyBuiltIn(() -> failures.addAll(ResultVerifier.verify(caseContext.getResult(), casePath)));
         }
         if (!verifyHook(() -> lifecycle.verifyDatabase(caseContext, jdbcTemplate))) {
-            failures.addAll(DataSetVerifier.verify(jdbcTemplate, casePath));
+            verifyBuiltIn(() -> failures.addAll(DataSetVerifier.verify(jdbcTemplate, casePath)));
         }
 
         boolean unexpectedException = !exceptionHandled
@@ -271,12 +273,34 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
         try {
             return hook.getAsBoolean();
         } catch (Throwable failure) {
-            Throwable original = caseContext.getException();
-            if (original != null && original != failure) {
-                failure.addSuppressed(original);
-            }
+            attachCaseException(failure);
             throw failure;
         }
+    }
+
+    /**
+     * 内置校验抛配置错误时，配置错误仍是主失败，用例里的原始异常作为 suppressed。
+     * 不包住整个 {@link #verifyCase}：用户钩子已经由 {@link #verifyHook} 附加过一次。
+     */
+    private void verifyBuiltIn(VerifierCall verifier) throws Throwable {
+        try {
+            verifier.run();
+        } catch (Throwable failure) {
+            attachCaseException(failure);
+            throw failure;
+        }
+    }
+
+    private void attachCaseException(Throwable failure) {
+        Throwable original = caseContext.getException();
+        if (original != null && original != failure) {
+            failure.addSuppressed(original);
+        }
+    }
+
+    @FunctionalInterface
+    private interface VerifierCall {
+        void run() throws Throwable;
     }
 
     private Throwable cleanupCaseResources() {

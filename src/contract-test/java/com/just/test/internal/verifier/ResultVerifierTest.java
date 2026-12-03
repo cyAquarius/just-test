@@ -263,6 +263,77 @@ class ResultVerifierTest {
         assertTrue(message.contains("Legal flags: " + legalFlags), message);
     }
 
+    @Test
+    void comparesNestedListsByStructureAndInnerConditionKeys() {
+        Map<String, Object> second = new LinkedHashMap<>();
+        second.put("name", "second");
+        second.put("id", 2);
+        Map<String, Object> first = new LinkedHashMap<>();
+        first.put("name", "first");
+        first.put("id", 1);
+
+        List<String> failures = ResultVerifier.verify(
+                Collections.singletonList(Arrays.asList(second, first)),
+                "com/just/test/verifier/result/list-of-list");
+
+        assertTrue(failures.isEmpty(), failures.toString());
+    }
+
+    @Test
+    void nestedListTypeMismatchNamesThePath() {
+        List<String> failures = ResultVerifier.verify(
+                Collections.singletonList("not-a-list"),
+                "com/just/test/verifier/result/list-of-list");
+
+        assertTrue(failures.stream().anyMatch(failure ->
+                failure.contains("result[0]") && failure.contains("expected List")), failures.toString());
+    }
+
+    @Test
+    void missingNullResponseFieldFailsAndPresentNullPasses() {
+        Map<String, Object> presentOnly = new LinkedHashMap<>();
+        presentOnly.put("present", "value");
+        presentOnly.put("extra", "ignored");
+
+        List<String> missing = ResultVerifier.verify(presentOnly,
+                "com/just/test/verifier/result/missing-null");
+        assertTrue(missing.stream().anyMatch(failure -> failure.contains("result.optional")), missing.toString());
+
+        Map<String, Object> presentNull = new LinkedHashMap<>();
+        presentNull.put("optional", null);
+        presentNull.put("present", "value");
+        assertTrue(ResultVerifier.verify(presentNull,
+                "com/just/test/verifier/result/missing-null").isEmpty());
+        assertTrue(ResultVerifier.verify(presentOnly,
+                "com/just/test/verifier/result/skip-null").isEmpty());
+
+        Map<String, Object> child = new LinkedHashMap<>();
+        child.put("present", "value");
+        Map<String, Object> nested = new LinkedHashMap<>();
+        nested.put("child", child);
+        List<String> nestedMissing = ResultVerifier.verify(nested,
+                "com/just/test/verifier/result/missing-null-nested");
+        assertTrue(nestedMissing.stream().anyMatch(failure ->
+                failure.contains("result.child.optional")), nestedMissing.toString());
+
+        Map<String, Object> element = new LinkedHashMap<>();
+        element.put("id", 1);
+        List<String> listMissing = ResultVerifier.verify(Collections.singletonList(element),
+                "com/just/test/verifier/result/missing-null-list");
+        assertTrue(listMissing.stream().anyMatch(failure ->
+                failure.contains("result[0].optional")), listMissing.toString());
+
+        List<String> jsonMissing = ResultVerifier.verify(presentOnly,
+                "com/just/test/verifier/result/missing-null-json");
+        assertTrue(jsonMissing.stream().anyMatch(failure ->
+                failure.contains("result.payload")), jsonMissing.toString());
+
+        Map<String, Object> jsonNull = new LinkedHashMap<>();
+        jsonNull.put("payload", null);
+        assertTrue(ResultVerifier.verify(jsonNull,
+                "com/just/test/verifier/result/missing-null-json").isEmpty());
+    }
+
     private static Map<String, Object> item(int id, String name) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", id);

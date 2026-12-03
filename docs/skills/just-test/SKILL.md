@@ -169,7 +169,7 @@ class CreateJustTest extends OrderJustTestSupport {
 
 - 必须提供 `src/test/resources/sql/schema.sql`。对 MySQL dump，框架先按 MySQL 的引号和转义规则切分原始脚本（含 `#` 行注释），再逐条清理常见附加语法（如 `ROW_FORMAT`、`UNSIGNED`、`ON UPDATE CURRENT_TIMESTAMP` 等）。不覆盖全部 MySQL 方言。不要假定任意生产 DDL 都能原样跑在 H2 上。
 - 每个 case 的 `REQUIRES_NEW` 使用独立连接，提交和回滚与外层事务互不影响。
-- MyBatis 测试 SQL 只做窄改写：`IF(...)` → `CASEWHEN(...)`，`DATE_FORMAT(...)` → `FORMATDATETIME(...)`。格式参数必须是字符串字面量，`%M` 固定为英文月份名。纯 `JdbcTemplate` SQL 不走这条路径，不会被改写。
+- MyBatis 测试 SQL 只做窄改写：`IF(...)` → `CASEWHEN(...)`，`DATE_FORMAT(...)` → `FORMATDATETIME(...)`。格式参数必须是字符串字面量，`%M` 固定为英文月份名。应用自己声明的 MyBatis 工厂和自动配置创建的工厂都会改写 Mapper SQL。纯 `JdbcTemplate` SQL 不走这条路径，不会被改写。
 - 新 SQL 使用标准单引号。双引号字符串只是兼容历史 Mapper 的过渡能力。
 - 默认会缓存清理后的 DDL，并从模板库克隆 schema。不要给 case H2 URL 加 `DB_CLOSE_DELAY=-1` 来掩盖连接已关闭。
 - 框架拥有 H2 时，`JdbcTemplate` 或路由数据源缺失是配置错误，会 fail-fast，不会跳过 prepare / verify。
@@ -200,9 +200,10 @@ class CreateJustTest extends OrderJustTestSupport {
 - 未加引号的 `true` / `false`（忽略大小写）是布尔值；只有普通十进制整数字面量会变成整数。`0123`、`10:30`、`NO` 保持字符串，需要原样时请加引号。
 - `prepare.yaml` / `expect.yaml` 的表名和列名只用字母、数字和下划线。框架会在生成的 SQL 里加引号，因此 `order`、`value` 这类关键字也可以用。
 - `response.yaml` 根上单独的 `[A]`、`[R]`、`[D]` / `[D60]`、`[J]` 对整个结果断言。根上单独的 `[N]` 跳过整个结果，且必须是唯一的根键。嵌套对象里 Flag 必须写在字段名后缀上；单独的 `[N]:` 之类是配置错误。
-- `[C]` 在 `response.yaml` 里只写在作为 List 直接元素的对象上。普通对象或嵌套对象上的 `[C]` 是配置错误，会立即失败，不会跳过断言。
+- `[C]` 在 `response.yaml` 里只写在作为 List 直接元素的对象上。普通对象或嵌套对象上的 `[C]` 是配置错误，会立即失败，不会跳过断言。元素本身仍是 List 时按列表比较，内层 List 的直接元素对象可以写 `[C]`。
 - `[C]` 一旦用在 List 上，每个预期元素都必须是对象，且至少有一个 `[C]` 字段。库表断言优先写明确的 `[C]`。`[C]` 和无 `[C]` 的兜底定位都必须只命中一行；兜底会把 null 字段写成 `IS NULL`。缺列即使期望为 null 也会失败。
-- `[J]` 比较 JSON 结构。数值按 BigDecimal 比较，`1` 与 `1.0` 相等。解析失败会报错，不会退回字符串比较。
+- `response.yaml` 里期望为 null 的字段必须存在且值为 null。字段缺失会失败。要忽略可能不存在的字段请写 `[N]`。不检查实际结果里多出来的字段。
+- `[J]` 比较 JSON 结构。数值按 BigDecimal 比较，`1` 与 `1.0` 相等。解析失败会报错，不会退回字符串比较。实际值可以是 JSON 文本、UTF-8 字节、Clob，或已经解析好的 Map / List；其他对象先序列化成 JSON。
 - YAML 重复 key 在解析时失败。`expect_exception.yaml` 存在但为空、没有 `type`，或出现 `type` / `message` 以外的键，都是配置错误，不会吞掉任意异常。
 - Flag 区分大小写。未知、拼错或用错阶段（如 `[cn]`、`[CC]`）会立即失败，错误里有字段名、case 路径和该阶段合法 Flag。
 - 不要在 `@JustTest` 类或 `@CaseSource` 方法上使用 Spring `@Transactional` / `@Sql`。用 `prepare.yaml` / `expect.yaml`。

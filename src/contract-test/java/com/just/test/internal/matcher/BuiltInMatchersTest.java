@@ -2,6 +2,8 @@ package com.just.test.internal.matcher;
 
 import org.junit.jupiter.api.Test;
 
+import com.alibaba.fastjson2.JSON;
+import javax.sql.rowset.serial.SerialClob;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -9,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -121,6 +124,32 @@ class BuiltInMatchersTest {
     }
 
     @Test
+    void jsonMatcherNormalizesTextBytesClobMapAndList() throws Exception {
+        String expected = "{\"a\":\"x,y\"}";
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("a", "x,y");
+        JsonPayload payload = new JsonPayload();
+        payload.setA("x,y");
+
+        assertTrue(BuiltInMatchers.jsonMatcher(expected).matches(new StringBuilder(expected)));
+        assertTrue(BuiltInMatchers.jsonMatcher(expected).matches(expected.getBytes(StandardCharsets.UTF_8)));
+        assertTrue(BuiltInMatchers.jsonMatcher(expected).matches(new SerialClob(expected.toCharArray())));
+        assertTrue(BuiltInMatchers.jsonMatcher(expected).matches(map));
+        assertTrue(BuiltInMatchers.jsonMatcher(expected).matches(JSON.parseObject(expected)));
+        assertTrue(BuiltInMatchers.jsonMatcher(expected).matches(payload));
+        assertTrue(BuiltInMatchers.jsonMatcher("[\"x,y\",1]").matches(Arrays.asList("x,y", 1)));
+        assertTrue(BuiltInMatchers.jsonMatcher("[\"x,y\"]").matches(JSON.parseArray("[\"x,y\"]")));
+
+        assertFalse(BuiltInMatchers.jsonMatcher(expected).matches(
+                "{\"a\":\"no\"}".getBytes(StandardCharsets.UTF_8)));
+        IllegalArgumentException binary = assertThrows(IllegalArgumentException.class,
+                () -> BuiltInMatchers.jsonMatcher(expected).matches("not-json".getBytes(StandardCharsets.UTF_8)));
+        assertTrue(binary.getMessage().contains("failed to parse actual JSON"), binary.getMessage());
+        assertTrue(binary.getMessage().contains("not-json"), binary.getMessage());
+        assertFalse(binary.getMessage().contains("[B@"), binary.getMessage());
+    }
+
+    @Test
     void dateToleranceOverflowNamesFieldAndCase() {
         assertInvalidDateTolerance("D99999999999");
     }
@@ -221,6 +250,18 @@ class BuiltInMatchersTest {
             assertTrue(message.contains("case/file.yaml"), message);
             assertTrue(message.contains("case-sensitive"), message);
             assertTrue(message.contains("Legal flags: " + legalFlags), message);
+        }
+    }
+
+    static final class JsonPayload {
+        private String a;
+
+        public String getA() {
+            return a;
+        }
+
+        public void setA(String value) {
+            this.a = value;
         }
     }
 }
