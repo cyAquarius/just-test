@@ -148,6 +148,33 @@ class JustTestExtensionTest {
         verify(invocation, never()).proceed();
     }
 
+    @Test
+    void builtInVerifierConfigErrorsKeepTheBusinessException() throws Exception {
+        assertConfigErrorKeepsBusinessException(
+                "com/just/test/verifier/exception/empty", "empty or missing type");
+        assertConfigErrorKeepsBusinessException(
+                "com/just/test/lifecycle/configerror/bad-response", "Failed to parse YAML");
+        assertConfigErrorKeepsBusinessException(
+                "com/just/test/lifecycle/configerror/bad-expect", "Failed to parse YAML");
+    }
+
+    private static void assertConfigErrorKeepsBusinessException(String casePath, String messagePart)
+            throws Exception {
+        CaseContext caseContext = new CaseContext("config-error", casePath);
+        JustTestLifecycle lifecycle = new JustTestLifecycle() {
+        };
+        JustTestExtension extension = new JustTestExtension(caseContext);
+        bindLifecycle(extension, lifecycle);
+
+        IllegalStateException thrown = new IllegalStateException("business");
+        Throwable failure = assertThrows(Throwable.class,
+                () -> interceptThrowing(extension, lifecycle, thrown));
+
+        assertTrue(failure.getMessage().contains(messagePart), failure.toString());
+        assertEquals(1, failure.getSuppressed().length, failure.toString());
+        assertSame(thrown, failure.getSuppressed()[0]);
+    }
+
     private static void interceptThrowing(JustTestExtension extension,
                                           JustTestLifecycle lifecycle,
                                           RuntimeException thrown) throws Throwable {

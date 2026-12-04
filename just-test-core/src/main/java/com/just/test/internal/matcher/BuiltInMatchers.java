@@ -5,6 +5,9 @@ import com.just.test.internal.verifier.ExactComparison;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.sql.Clob;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -502,8 +505,43 @@ public final class BuiltInMatchers {
                 return false;
             }
             Object expected = parseJson(expectedJson, "expected");
-            Object actual = parseJson(actualValue.toString(), "actual");
+            Object actual = parseActual(actualValue);
             return jsonEquals(expected, actual);
+        }
+
+        /**
+         * 先把实际值收成可比较的 JSON 结构。文本按 JSON 解析，{@code byte[]} 按 UTF-8，
+         * {@link Clob}（含 {@link java.sql.NClob}）读字符内容。已经是 Map / List
+         * （包括 Fastjson 的 JSON 对象和数组）直接按结构比较。其余对象走 {@link JSON#toJSONString}。
+         */
+        private static Object parseActual(Object actualValue) {
+            if (actualValue instanceof CharSequence) {
+                return parseJson(actualValue.toString(), "actual");
+            }
+            if (actualValue instanceof byte[]) {
+                return parseJson(new String((byte[]) actualValue, StandardCharsets.UTF_8), "actual");
+            }
+            if (actualValue instanceof Clob) {
+                return parseJson(readClob((Clob) actualValue), "actual");
+            }
+            if (actualValue instanceof Map || actualValue instanceof List) {
+                return actualValue;
+            }
+            return parseJson(JSON.toJSONString(actualValue), "actual");
+        }
+
+        private static String readClob(Clob clob) {
+            try {
+                long length = clob.length();
+                if (length > Integer.MAX_VALUE) {
+                    throw new IllegalArgumentException(
+                            "[JustTest] [J] failed to read actual JSON from Clob: value is too large");
+                }
+                return clob.getSubString(1, (int) length);
+            } catch (SQLException ex) {
+                throw new IllegalArgumentException(
+                        "[JustTest] [J] failed to read actual JSON from Clob: " + ex.getMessage(), ex);
+            }
         }
 
         @Override

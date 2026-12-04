@@ -385,6 +385,7 @@ sequenceDiagram
 - 解析到的目标已经是线程级 mock 时（`@ThreadScopedMock` 的 `@Bean`，或 `@JustTestProject(autoMockFeignClients = true)` 创建的 Feign mock），字段只做绑定。
 - 不再注册一份 Bean 定义。
 - 这条声明不进入 Spring Test 上下文缓存 key。
+- 启动类的组件扫描若排除了该线程级 mock，声明仍留在缓存 key 里。扫描过滤使用了框架在决定缓存 key 时无法可靠复现的自定义过滤器时，也留在 key 里，这样两个测试类不会共享错误的 Context。
 - 对不同子集做绑定的测试类共享同一个 `ApplicationContext`。
 - 注入时解开 scoped proxy，因此 `when(field...)` 和 `doReturn(...).when(field)` 直接打在字段上。
 - 每个 case 的重置不变。
@@ -514,6 +515,7 @@ public TaskCenterClient taskCenterClient() {
 ### MySQL 到 H2 的改写
 
 - MyBatis 测试 SQL 只做窄改写：`IF(...)` 改为 `CASEWHEN(...)`，`DATE_FORMAT(...)` 改为 `FORMATDATETIME(...)`。
+- 应用自己声明的 MyBatis 工厂和 MyBatis 自动配置创建的工厂都会改写 Mapper SQL。
 - `DATE_FORMAT` 改写走 MyBatis `StatementHandler` 拦截器。格式参数必须是字符串字面量，`%M` 输出英文月份名。
 - 纯 `JdbcTemplate` SQL 若不经过该拦截器，则不会改写。
 - 历史双引号字符串只在已知字符串函数参数，以及比较运算符右值中兼容。
@@ -538,7 +540,8 @@ public TaskCenterClient taskCenterClient() {
 字段后缀 Flag 按阶段生效：
 
 - `[C]` 用于 `expect.yaml` 的行定位，以及 `response.yaml` 的 List 无序匹配。
-- 在 `response.yaml` 里，`[C]` 只写在作为 List 直接元素的对象上。根对象或嵌套对象上的 `[C]` 会立即失败。
+- 在 `response.yaml` 里，`[C]` 只写在作为 List 直接元素的对象上。根对象或嵌套对象上的 `[C]` 会立即失败。List 的元素本身仍是 List 时按列表逐层比较；内层 List 的直接元素对象可以写 `[C]`。
+- 期望为 null 的响应字段必须存在且值为 null。字段缺失会失败，即使期望是 null。要忽略可能不存在的字段请写 `[N]`。不检查实际结果里多出来的字段。数据库缺列即使期望为 null 也会失败，规则相同。
 - List 中只要出现 `[C]`，每个预期元素都必须是对象，且至少有一个 `[C]` 字段。
 - 混合有定位键和无定位键的无序预期会被拒绝。
 - `[CN]` 只用于 `expect.yaml`。
@@ -553,12 +556,12 @@ public TaskCenterClient taskCenterClient() {
 | `[R]` | 正则匹配。 |
 | `[A]` | 非空断言。 |
 | `[D]` / `[D60]` | 实际时间落在距*当前时刻* N 秒内（默认 60 秒）。YAML 中的期望值不参与比较。 |
-| `[J]` | JSON 结构比较。 |
+| `[J]` | JSON 结构比较。实际值可以是 JSON 文本、UTF-8 字节、Clob，或已经解析好的 Map / List。其他对象先序列化成 JSON 再比较。 |
 | `[F]` | `prepare.yaml` 中的原始数据库函数，如 `NOW()`。 |
 
 Flag 区分大小写。未知 Flag（如 `[cn]`、`[CC]`）或用在不适用阶段的 Flag 会立即失败。错误信息包含字段名、case 路径，以及该阶段允许的 Flag。
 
-数据库断言建议显式提供 `[C]` 字段，避免行定位含义不明确。`[C]` 和无 `[C]` 时的普通字段定位都必须只命中一行。无 `[C]` 时，期望为 null 的字段使用 `IS NULL` 定位。无序 List 中的 `[C]` 也必须唯一定位元素。`[J]` 比较 JSON 结构；数值按 BigDecimal 比较，所以 `1` 与 `1.0` 相等，无法解析的 JSON 会报错。
+数据库断言建议显式提供 `[C]` 字段，避免行定位含义不明确。`[C]` 和无 `[C]` 时的普通字段定位都必须只命中一行。无 `[C]` 时，期望为 null 的字段使用 `IS NULL` 定位。无序 List 中的 `[C]` 也必须唯一定位元素。`[J]` 比较 JSON 结构；数值按 BigDecimal 比较，所以 `1` 与 `1.0` 相等，无法解析的 JSON 会报错。实际值是字符串或其他字符序列时按 JSON 文本解析，`byte[]` 按 UTF-8，Clob 读字符内容，Map 和 List 按结构比较，其他对象先序列化成 JSON。
 
 精确比较在数据库和返回值两条路径上都会去掉 `java.sql.Timestamp` 尾部的 `.0`，因此 YAML 的 `2026-11-13 10:00:00` 与 `2026-11-13 10:00:00.0` 相等。`[D]` 解析实际时间字符串时，先尝试 ISO instant、带偏移的日期时间和本地日期时间，再接受 `yyyy-MM-dd HH:mm:ss`；本地日期时间按系统默认时区换算。
 
@@ -593,7 +596,7 @@ sequenceDiagram
 2. 绑定 case，创建并初始化全新的 case 数据库，然后加载 `prepare.yaml`；
 3. 重置、预热 scoped mock，注入 `@JustMock` / `@JustSpy` 字段并配置 case 静态 Mock；
 4. 执行用户的 `@BeforeEach`；
-5. 调用匹配的 `@BeforeCase("case-name")` 与 `beforeExecute`，执行测试方法。测试抛出时仍调用 `afterExecute`；`beforeExecute` 失败时不调用 `afterExecute`。然后再进行异常、返回值和数据库验证。若 `afterExecute` 自身抛出，则跳过 YAML 验证并直接抛出该异常（若测试方法也抛过异常，会作为 suppressed 附加）。测试方法抛出的断言失败不是业务异常：`expect_exception.yaml` 不会匹配它，测试报告的就是这次失败。`afterExecute` 仍会执行。无 `expect_exception.yaml` 且 `verifyException` 未处理的异常会在 `afterExecute` 与 YAML 验证之后重新抛出。业务异常校验失败时，原始异常会附加在校验失败上；
+5. 调用匹配的 `@BeforeCase("case-name")` 与 `beforeExecute`，执行测试方法。测试抛出时仍调用 `afterExecute`；`beforeExecute` 失败时不调用 `afterExecute`。然后再进行异常、返回值和数据库验证。若 `afterExecute` 自身抛出，则跳过 YAML 验证并直接抛出该异常（若测试方法也抛过异常，会作为 suppressed 附加）。测试方法抛出的断言失败不是业务异常：`expect_exception.yaml` 不会匹配它，测试报告的就是这次失败。`afterExecute` 仍会执行。无 `expect_exception.yaml` 且 `verifyException` 未处理的异常会在 `afterExecute` 与 YAML 验证之后重新抛出。业务异常校验失败时，原始异常会附加在校验失败上。内置校验因配置错误失败时（空的 `expect_exception.yaml`，或无法解析的 `response.yaml` / `expect.yaml`），配置错误仍是主失败，用例里的原始异常作为 suppressed 附上；
 6. 执行用户的 `@AfterEach`；
 7. 关闭静态与 scoped mock，释放 case 数据库；清理失败不会掩盖原始测试失败。
 
@@ -721,6 +724,11 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - **1.2.15**（待发布）— `@JustTestProject` 的组件扫描不再纳入 `basePackages` 下的测试专用配置，与 Boot 应用一致。显式导入和嵌套的测试配置仍然生效。[Issue #167](https://github.com/cyAquarius/just-test/issues/167)。
 - **1.2.15**（待发布）— 发布模块的 `url` 与 `scm` 保持仓库根地址。暂存 POM 的 `url` 或 `scm` 若指向模块目录，发布检查会失败。[Issue #168](https://github.com/cyAquarius/just-test/issues/168)。
 - **1.2.15**（待发布）— 文档写明关闭 schema 克隆要用 JVM 系统属性 `-Djusttest.schema.clone=false`。[Issue #169](https://github.com/cyAquarius/just-test/issues/169)。
+- **1.2.15**（待发布）— `response.yaml` 的嵌套 List 按列表比较，内层 List 的直接元素可以使用 `[C]`。`[J]` 接受 JSON 文本、UTF-8 字节、Clob，以及 Map / List 和普通对象。[Issue #171](https://github.com/cyAquarius/just-test/issues/171)。
+- **1.2.15**（待发布）— 应用自己声明的 MyBatis 工厂和自动配置创建的工厂都会改写 `IF(...)` 与 `DATE_FORMAT(...)`。[Issue #172](https://github.com/cyAquarius/just-test/issues/172)。
+- **1.2.15**（待发布）— `response.yaml` 里期望为 null 的字段必须存在。字段缺失会失败；`[N]` 仍然跳过该字段。存在且为 null 时通过。[Issue #173](https://github.com/cyAquarius/just-test/issues/173)。
+- **1.2.15**（待发布）— 组件扫描排除了线程级 mock，或使用了无法可靠复现的自定义过滤器时，`@JustMock` 留在 Context 缓存 key 里。[Issue #174](https://github.com/cyAquarius/just-test/issues/174)。
+- **1.2.15**（待发布）— 内置异常、返回值和数据库校验的配置错误仍是主失败，并保留用例里的原始异常。[Issue #175](https://github.com/cyAquarius/just-test/issues/175)。
 
 - **1.2.14** — 线程级 spy 与真实 Bean 拦截不再把 Spring 初始化和销毁回调转给真实单例。ThreadScope 支持嵌套获取不同 Bean。 [Issue #156](https://github.com/cyAquarius/just-test/issues/156)。
 - **1.2.14** — 修复泛型 spy、命名及别名 mock 的 Context 缓存绑定。Bean 替换与包装保留工厂方法 qualifier。 [Issue #157](https://github.com/cyAquarius/just-test/issues/157)。
