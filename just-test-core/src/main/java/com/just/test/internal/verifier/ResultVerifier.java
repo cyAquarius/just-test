@@ -377,7 +377,10 @@ public class ResultVerifier {
             return (Map<String, Object>) obj;
         }
         try {
-            String json = JSON.toJSONString(obj, JSONWriter.Feature.FieldBased);
+            // FieldBased 读字段而不是 getter。WriteNulls 把值为 null 的字段留在 Map 里，
+            // compareMap 的 containsKey 才能把“存在且为 null”和缺键分开。
+            String json = JSON.toJSONString(obj,
+                    JSONWriter.Feature.FieldBased, JSONWriter.Feature.WriteNulls);
             return JSON.parseObject(json, Map.class);
         } catch (Exception e) {
             log.warn("[JustTest] Failed to convert object to Map: {}", e.getMessage());
@@ -394,9 +397,10 @@ public class ResultVerifier {
             return (List<Object>) obj;
         }
         try {
-            // 与 toMap 一样按字段序列化，没有 getter 的 POJO 在两条路径上看到同一组字段。
+            // 与 toMap 一样按字段序列化并保留 null 字段，没有 getter 的 POJO 在两条路径上看到同一组字段。
             // 只有 JSON 数组才是 List。字符串会被序列化成 JSON 字符串，不能再解析成单元素列表。
-            String json = JSON.toJSONString(obj, JSONWriter.Feature.FieldBased);
+            String json = JSON.toJSONString(obj,
+                    JSONWriter.Feature.FieldBased, JSONWriter.Feature.WriteNulls);
             if (json == null || json.isEmpty() || json.charAt(0) != '[') {
                 return null;
             }

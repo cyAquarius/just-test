@@ -1,6 +1,7 @@
 package com.just.test.internal.matcher;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONWriter;
 import com.just.test.internal.verifier.ExactComparison;
 
 import java.math.BigDecimal;
@@ -512,7 +513,8 @@ public final class BuiltInMatchers {
         /**
          * 先把实际值收成可比较的 JSON 结构。文本按 JSON 解析，{@code byte[]} 按 UTF-8，
          * {@link Clob}（含 {@link java.sql.NClob}）读字符内容。已经是 Map / List
-         * （包括 Fastjson 的 JSON 对象和数组）直接按结构比较。其余对象走 {@link JSON#toJSONString}。
+         * （包括 Fastjson 的 JSON 对象和数组）直接按结构比较，已有的 null 键保持原样。
+         * 其余对象走 {@link JSON#toJSONString}，并写出值为 null 的字段。
          */
         private static Object parseActual(Object actualValue) {
             if (actualValue instanceof CharSequence) {
@@ -527,7 +529,7 @@ public final class BuiltInMatchers {
             if (actualValue instanceof Map || actualValue instanceof List) {
                 return actualValue;
             }
-            return parseJson(JSON.toJSONString(actualValue), "actual");
+            return parseJson(JSON.toJSONString(actualValue, JSONWriter.Feature.WriteNulls), "actual");
         }
 
         private static String readClob(Clob clob) {
