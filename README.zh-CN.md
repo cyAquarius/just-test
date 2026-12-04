@@ -556,12 +556,12 @@ public TaskCenterClient taskCenterClient() {
 | `[R]` | 正则匹配。 |
 | `[A]` | 非空断言。 |
 | `[D]` / `[D60]` | 实际时间落在距*当前时刻* N 秒内（默认 60 秒）。YAML 中的期望值不参与比较。 |
-| `[J]` | JSON 结构比较。实际值可以是 JSON 文本、UTF-8 字节、Clob，或已经解析好的 Map / List。其他对象先序列化成 JSON 再比较，对象上值为 null 的字段会保留。 |
+| `[J]` | JSON 结构比较。实际值可以是 JSON 文本、UTF-8 字节、Clob、Map 或 List。对象先序列化成 JSON 再比较，Map / List 里的对象也一样，值为 null 的字段会保留。 |
 | `[F]` | `prepare.yaml` 中的原始数据库函数，如 `NOW()`。 |
 
 Flag 区分大小写。未知 Flag（如 `[cn]`、`[CC]`）或用在不适用阶段的 Flag 会立即失败。错误信息包含字段名、case 路径，以及该阶段允许的 Flag。
 
-数据库断言建议显式提供 `[C]` 字段，避免行定位含义不明确。`[C]` 和无 `[C]` 时的普通字段定位都必须只命中一行。无 `[C]` 时，期望为 null 的字段使用 `IS NULL` 定位。无序 List 中的 `[C]` 也必须唯一定位元素。`[J]` 比较 JSON 结构；数值按 BigDecimal 比较，所以 `1` 与 `1.0` 相等，无法解析的 JSON 会报错。实际值是字符串或其他字符序列时按 JSON 文本解析，`byte[]` 按 UTF-8，Clob 读字符内容，Map 和 List 按结构比较，其他对象先序列化成 JSON，并保留值为 null 的字段。
+数据库断言建议显式提供 `[C]` 字段，避免行定位含义不明确。`[C]` 和无 `[C]` 时的普通字段定位都必须只命中一行。无 `[C]` 时，期望为 null 的字段使用 `IS NULL` 定位。无序 List 中的 `[C]` 也必须唯一定位元素。`[J]` 比较 JSON 结构；数值按 BigDecimal 比较，所以 `1` 与 `1.0` 相等，无法解析的 JSON 会报错。实际值是字符串或其他字符序列时按 JSON 文本解析，`byte[]` 按 UTF-8，Clob 读字符内容。Map 和 List 按结构比较，其中的对象先序列化成 JSON；其他对象同样先序列化，并保留值为 null 的字段。
 
 精确比较在数据库和返回值两条路径上都会去掉 `java.sql.Timestamp` 尾部的 `.0`，因此 YAML 的 `2026-11-13 10:00:00` 与 `2026-11-13 10:00:00.0` 相等。`[D]` 解析实际时间字符串时，先尝试 ISO instant、带偏移的日期时间和本地日期时间，再接受 `yyyy-MM-dd HH:mm:ss`；本地日期时间按系统默认时区换算。
 
@@ -730,6 +730,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - **1.2.15**（待发布）— 组件扫描排除了线程级 mock，或使用了无法可靠复现的自定义过滤器时，`@JustMock` 留在 Context 缓存 key 里。[Issue #174](https://github.com/cyAquarius/just-test/issues/174)。
 - **1.2.15**（待发布）— 内置异常、返回值和数据库校验的配置错误仍是主失败，并保留用例里的原始异常。[Issue #175](https://github.com/cyAquarius/just-test/issues/175)。
 - **1.2.15**（待发布）— 返回对象上值为 null 的字段在结果比较时仍然存在，列表元素上的 null 字段也一样。`[J]` 的实际值是对象时会保留该 null。Map 缺键仍然报 `missing field`。[Issue #177](https://github.com/cyAquarius/just-test/issues/177)。
+- **1.2.15**（待发布）— `[J]` 把 List 或 Map 里的对象按 JSON 比较，因此 DTO 的 List 或 Map 与顶层对象按同一结构匹配。已经是 JSON 值的 List 或 Map 仍然匹配。[Issue #179](https://github.com/cyAquarius/just-test/issues/179)。
 
 - **1.2.14** — 线程级 spy 与真实 Bean 拦截不再把 Spring 初始化和销毁回调转给真实单例。ThreadScope 支持嵌套获取不同 Bean。 [Issue #156](https://github.com/cyAquarius/just-test/issues/156)。
 - **1.2.14** — 修复泛型 spy、命名及别名 mock 的 Context 缓存绑定。Bean 替换与包装保留工厂方法 qualifier。 [Issue #157](https://github.com/cyAquarius/just-test/issues/157)。

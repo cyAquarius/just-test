@@ -17,6 +17,8 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -512,9 +514,9 @@ public final class BuiltInMatchers {
 
         /**
          * 先把实际值收成可比较的 JSON 结构。文本按 JSON 解析，{@code byte[]} 按 UTF-8，
-         * {@link Clob}（含 {@link java.sql.NClob}）读字符内容。已经是 Map / List
-         * （包括 Fastjson 的 JSON 对象和数组）直接按结构比较，已有的 null 键保持原样。
-         * 其余对象走 {@link JSON#toJSONString}，并写出值为 null 的字段。
+         * {@link Clob}（含 {@link java.sql.NClob}）读字符内容。Map / List 按结构比较，
+         * 其中的普通对象与顶层对象一样序列化并保留 null 字段。键和 JSON 标量保持原样，
+         * 因此 null 键不会被写成字符串 {@code "null"}。
          */
         private static Object parseActual(Object actualValue) {
             if (actualValue instanceof CharSequence) {
@@ -526,10 +528,36 @@ public final class BuiltInMatchers {
             if (actualValue instanceof Clob) {
                 return parseJson(readClob((Clob) actualValue), "actual");
             }
-            if (actualValue instanceof Map || actualValue instanceof List) {
-                return actualValue;
+            return normalizeStructure(actualValue);
+        }
+
+        /**
+         * 递归把 Map / List 里的普通对象收成 JSON。null、字符串、布尔和数值直接留下，
+         * 键不改写。这样 {@code List<Dto>} 和 {@code Map<String, Dto>} 与顶层 POJO 走同一套
+         * {@link JSON#toJSONString}，已经是 JSON 值的 Map / List 仍然按原结构比较。
+         */
+        private static Object normalizeStructure(Object value) {
+            if (value instanceof Map) {
+                Map<?, ?> source = (Map<?, ?>) value;
+                Map<Object, Object> normalized = new LinkedHashMap<Object, Object>();
+                for (Map.Entry<?, ?> entry : source.entrySet()) {
+                    normalized.put(entry.getKey(), normalizeStructure(entry.getValue()));
+                }
+                return normalized;
             }
-            return parseJson(JSON.toJSONString(actualValue, JSONWriter.Feature.WriteNulls), "actual");
+            if (value instanceof List) {
+                List<?> source = (List<?>) value;
+                List<Object> normalized = new ArrayList<Object>(source.size());
+                for (Object item : source) {
+                    normalized.add(normalizeStructure(item));
+                }
+                return normalized;
+            }
+            if (value == null || value instanceof String
+                    || value instanceof Boolean || value instanceof Number) {
+                return value;
+            }
+            return parseJson(JSON.toJSONString(value, JSONWriter.Feature.WriteNulls), "actual");
         }
 
         private static String readClob(Clob clob) {

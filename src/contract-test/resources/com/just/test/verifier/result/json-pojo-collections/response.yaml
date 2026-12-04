@@ -1,0 +1,5 @@
+pojoList[J]: '[{"a":1,"b":"x"}]'
+pojoMap[J]: '{"item":{"a":1,"b":"x"}}'
+items[J]: '[1,"x",true]'
+bag[J]: '{"a":1,"b":"x","n":null}'
+pojoNullList[J]: '[{"optional":null,"present":"value"}]'
