@@ -541,7 +541,7 @@ Field suffix flags are stage-specific:
 
 - `[C]` selects rows in `expect.yaml` and enables unordered List matching in `response.yaml`.
 - In `response.yaml`, `[C]` is valid only on an object that is a direct element of a List. A `[C]` field on a root or nested object fails immediately. A List element that is itself a List is compared as a list, and `[C]` is valid on the inner list's direct element objects.
-- A response field expected to be null must be present and null. A missing field fails even when the expected value is null. Use `[N]` to ignore a field that may be absent. Extra fields on the actual result are not rejected. A missing database column fails the same way when the expected value is null.
+- A response field expected to be null must be present and null. A missing field fails even when the expected value is null. A null property on a returned object is present. Use `[N]` to ignore a field that may be absent. Extra fields on the actual result are not rejected. A missing database column fails the same way when the expected value is null.
 - Once any List item uses `[C]`, every expected item must be an object with at least one `[C]` field.
 - JustTest rejects unordered expectations that mix keyed and unkeyed items.
 - `[CN]` applies only to `expect.yaml`.
@@ -556,12 +556,12 @@ Field suffix flags are stage-specific:
 | `[R]` | Regular-expression match. |
 | `[A]` | Non-null assertion. |
 | `[D]` / `[D60]` | Actual time is within N seconds of *now* (default 60). The YAML expected value is not compared. |
-| `[J]` | JSON structural comparison. The actual value may be JSON text, UTF-8 bytes, a Clob, or an already parsed Map or List. Other objects are serialized to JSON before comparison. |
+| `[J]` | JSON structural comparison. The actual value may be JSON text, UTF-8 bytes, a Clob, or an already parsed Map or List. Other objects are serialized to JSON before comparison, and null fields on those objects are kept. |
 | `[F]` | Raw database function in `prepare.yaml`, such as `NOW()`. |
 
 Flags are case-sensitive. An unknown flag such as `[cn]` or `[CC]`, or a flag used outside its stage, fails immediately. The error names the field, the case path, and the flags legal for that stage.
 
-For database expectations, prefer explicit `[C]` fields so the intended row is unambiguous. Both `[C]` and fallback row selection must match a single row. Fallback selection uses `IS NULL` for null fields. A `[C]` key in an unordered List must also identify a single element. `[J]` compares JSON structure; numeric values match as BigDecimal, so `1` and `1.0` are equal, and JSON that cannot be parsed is an error. A string or other character sequence is parsed as JSON text, `byte[]` is read as UTF-8, a Clob is read as characters, a Map or List is compared as a structure, and any other object is serialized to JSON first.
+For database expectations, prefer explicit `[C]` fields so the intended row is unambiguous. Both `[C]` and fallback row selection must match a single row. Fallback selection uses `IS NULL` for null fields. A `[C]` key in an unordered List must also identify a single element. `[J]` compares JSON structure; numeric values match as BigDecimal, so `1` and `1.0` are equal, and JSON that cannot be parsed is an error. A string or other character sequence is parsed as JSON text, `byte[]` is read as UTF-8, a Clob is read as characters, a Map or List is compared as a structure, and any other object is serialized to JSON first. Null fields on that object are kept.
 
 Exact comparison drops a trailing `.0` from a `java.sql.Timestamp` on both the database and result paths, so YAML `2026-11-13 10:00:00` matches `2026-11-13 10:00:00.0`. `[D]` parses an actual timestamp string with ISO instant, offset date-time, and local date-time formatters before `yyyy-MM-dd HH:mm:ss`; a local date-time uses the system default zone.
 
@@ -729,6 +729,7 @@ The current Maven Central release is `1.2.14`. The rules above match that releas
 - **1.2.15** (upcoming) — A `response.yaml` field expected to be null must be present. A missing field fails; `[N]` still skips that field. A present null passes. [Issue #173](https://github.com/cyAquarius/just-test/issues/173).
 - **1.2.15** (upcoming) — When component scan excludes a thread-scoped mock, or uses a custom filter that cannot be reproduced reliably, `@JustMock` stays in the context cache key. [Issue #174](https://github.com/cyAquarius/just-test/issues/174).
 - **1.2.15** (upcoming) — A configuration error from the built-in exception, result, or database verifier stays the primary failure and keeps the original case exception. [Issue #175](https://github.com/cyAquarius/just-test/issues/175).
+- **1.2.15** (upcoming) — A null field on a returned object stays present during result comparison, including null fields on list elements. `[J]` keeps that null when the actual value is an object. A map missing the key still fails with `missing field`. [Issue #177](https://github.com/cyAquarius/just-test/issues/177).
 
 - **1.2.14** — Thread-scoped spies and real-bean intercepts keep Spring lifecycle callbacks on the real singleton’s own lifecycle. ThreadScope supports nested bean creation. [Issue #156](https://github.com/cyAquarius/just-test/issues/156).
 - **1.2.14** — Context caching distinguishes generic spy fields and preserves named and aliased thread-scoped bindings. Mock and spy definitions retain factory-method qualifiers. [Issue #157](https://github.com/cyAquarius/just-test/issues/157).

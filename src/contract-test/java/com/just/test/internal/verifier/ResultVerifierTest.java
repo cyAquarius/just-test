@@ -334,6 +334,30 @@ class ResultVerifierTest {
                 "com/just/test/verifier/result/missing-null-json").isEmpty());
     }
 
+    @Test
+    void keepsPresentNullOnPojoFieldsAndStillRejectsMissingMapKeys() {
+        NullableRow row = new NullableRow(null, "value");
+        List<String> pojo = ResultVerifier.verify(row, "com/just/test/verifier/result/missing-null");
+        assertTrue(pojo.isEmpty(), pojo.toString());
+
+        String listCase = "com/just/test/verifier/result/pojo-null-list";
+        List<String> asList = ResultVerifier.verify(Collections.singletonList(row), listCase);
+        List<String> asArray = ResultVerifier.verify(new NullableRow[] {row}, listCase);
+        assertTrue(asList.isEmpty(), asList.toString());
+        assertTrue(asArray.isEmpty(), asArray.toString());
+
+        Map<String, Object> wrapped = new LinkedHashMap<>();
+        wrapped.put("payload", new NullableBean(null, "value"));
+        List<String> json = ResultVerifier.verify(wrapped, "com/just/test/verifier/result/pojo-null-json");
+        assertTrue(json.isEmpty(), json.toString());
+
+        Map<String, Object> missingKey = new LinkedHashMap<>();
+        missingKey.put("present", "value");
+        List<String> missing = ResultVerifier.verify(missingKey, "com/just/test/verifier/result/missing-null");
+        assertTrue(missing.stream().anyMatch(failure ->
+                failure.contains("[result.optional]: missing field")), missing.toString());
+    }
+
     private static Map<String, Object> item(int id, String name) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", id);
@@ -348,6 +372,36 @@ class ResultVerifierTest {
         private GetterlessRow(String name, int qty) {
             this.name = name;
             this.qty = qty;
+        }
+    }
+
+    /** 没有 getter。toMap / toList 必须靠字段序列化才能看见 optional。 */
+    private static final class NullableRow {
+        private final String optional;
+        private final String present;
+
+        private NullableRow(String optional, String present) {
+            this.optional = optional;
+            this.present = present;
+        }
+    }
+
+    /** [J] 对普通对象走 getter 序列化，null 返回值也要写进 JSON。 */
+    private static final class NullableBean {
+        private final String optional;
+        private final String present;
+
+        private NullableBean(String optional, String present) {
+            this.optional = optional;
+            this.present = present;
+        }
+
+        public String getOptional() {
+            return optional;
+        }
+
+        public String getPresent() {
+            return present;
         }
     }
 }
