@@ -75,7 +75,7 @@ public class JustTestApplication {
 - 从较窄的手写启动类迁到 `@JustTestProject` 时，把原来的 `excludeAutoConfiguration` 与 mock 一并迁过去。
 - 没有 `refresh` scope 时，框架会注册替代实现，`@RefreshScope` / `@Scope("refresh")` 的 Bean 可以直接加载。测试不提供真实 refresh 语义。不要为此再引入 Spring Cloud refresh，也不要自己覆盖框架的 scope 注册。
 - `dataSource` 与 `transactionManager` 在名称空闲时注册为 JustTest 主 Bean 的别名；`dataSourceAliases` / `transactionManagerAliases` 给存量 `@Qualifier` / `@Transactional` 用。空白忽略、重复去重；目标名已被 Bean 或别名占用则跳过，不会覆盖。
-- 声明了 `mapperPackages` 但缺少 mybatis-spring 会 fail-fast；有 mybatis-spring 但未声明时，不会猜测扫描根。若存在 MyBatis / MyBatis-Plus 自动配置，`mybatis.*` 等属性会生效；应用自己的 `SqlSessionFactory` 优先。
+- 声明了 `mapperPackages` 但缺少 mybatis-spring 会 fail-fast；有 mybatis-spring 但未声明时，不会猜测扫描根。自动配置已经注册时，`mybatis.*` 等属性会生效；应用自己的 `SqlSessionFactory` 优先。自动配置被排除且没有工厂时，JustTest 补工厂和模板。
 - `basePackages` 下其他 `@JustTestProject` 启动类与普通 `@SpringBootConfiguration` 一样会被排除。
 - `basePackages` 下的 `@TestConfiguration` / `@TestComponent` 不会被组件扫描进来。显式 `@Import`、`@ContextConfiguration` 和测试类里嵌套的测试配置仍然生效。
 - 若出现名为 `client` 的 OkHttp Bean，与 `@Resource private XxxClient client` 冲突，由项目关闭 OkHttp，或改 `@Resource(name=…)` / 字段名。不要指望框架默认关掉 OkHttp。

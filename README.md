@@ -282,7 +282,7 @@ Recommended consumer startup annotation. An empty class is enough.
 
 - H2, the transaction manager, and `JdbcTemplate`.
 - The default component-scan denylist. `FeignAutoConfiguration` and `FeignContext` are not excluded.
-- When `mapperPackages` is set, JustTest registers MapperScan. An application-defined `SqlSessionFactory` takes precedence. MyBatis or MyBatis-Plus auto-configuration uses the primary `justTestDataSource` and binds its properties such as `mybatis.*`. In the absence of that auto-configuration, JustTest supplies any missing factory and template.
+- When `mapperPackages` is set, JustTest registers MapperScan. An application-defined `SqlSessionFactory` takes precedence. A registered MyBatis or MyBatis-Plus auto-configuration uses the primary `justTestDataSource` and binds its properties such as `mybatis.*`. If no factory is registered — including when that auto-configuration is excluded — JustTest supplies any missing factory and template.
 - The framework does not choose a Feign HTTP client.
 - The framework does not auto-mock Redis, object storage, SDKs, or other non-Feign beans.
 
@@ -518,7 +518,8 @@ public TaskCenterClient taskCenterClient() {
 - Mapper SQL is rewritten for both an application-declared MyBatis factory and a factory created by MyBatis auto-configuration.
 - The `DATE_FORMAT` rewrite runs through the MyBatis `StatementHandler` interceptor. The format argument must be a string literal, and `%M` returns English month names.
 - Plain `JdbcTemplate` SQL is not rewritten unless it goes through that interceptor.
-- Legacy double-quoted string literals are supported inside known string functions and on the right side of comparison operators.
+- Legacy double-quoted string literals are rewritten only in these places: arguments of `REPLACE`, `CONCAT`, `CONCAT_WS`, `INSERT`, `LOCATE`, `INSTR`, `POSITION`, and `SUBSTRING_INDEX`; the right-hand side of `=`, `!=`, `<>`, `<`, `>`, `<=`, and `>=`; operands of `LIKE`, `NOT LIKE`, `REGEXP`, `RLIKE`, `NOT REGEXP`, and `NOT RLIKE`; and items in an `IN` or `NOT IN` list.
+- Double-quoted identifiers such as `"column"` stay identifiers. `BETWEEN` and the rest of the MySQL dialect are not rewritten.
 - New SQL should use standard single-quoted strings. That limit is also stated under [boundaries](#boundaries).
 
 <a id="yaml"></a>
@@ -731,6 +732,13 @@ The current Maven Central release is `1.2.14`. The rules above match that releas
 - **1.2.15** (upcoming) — A configuration error from the built-in exception, result, or database verifier stays the primary failure and keeps the original case exception. [Issue #175](https://github.com/cyAquarius/just-test/issues/175).
 - **1.2.15** (upcoming) — A null field on a returned object stays present during result comparison, including null fields on list elements. `[J]` keeps that null when the actual value is an object. A map missing the key still fails with `missing field`. [Issue #177](https://github.com/cyAquarius/just-test/issues/177).
 - **1.2.15** (upcoming) — `[J]` compares objects nested in a List or Map as JSON, so a list or map of DTOs matches the same structure as a top-level object. A List or Map of JSON values still matches. [Issue #179](https://github.com/cyAquarius/just-test/issues/179).
+- **1.2.15** (upcoming) — `CaseContext.getMap` throws when the value exists and is not a Map. A missing key or a null value still returns an empty Map. [Issue #182](https://github.com/cyAquarius/just-test/issues/182).
+- **1.2.15** (upcoming) — `mapperPackages` supplies a `SqlSessionFactory` when MyBatis auto-configuration is on the classpath but not registered, including after `excludeAutoConfiguration`. An existing factory still wins. [Issue #183](https://github.com/cyAquarius/just-test/issues/183).
+- **1.2.15** (upcoming) — A composed `@JustTest` annotation is not treated as a second `@BootstrapWith`. A direct `@BootstrapWith`, or a composition that brings a different bootstrapper, still fails. [Issue #184](https://github.com/cyAquarius/just-test/issues/184).
+- **1.2.15** (upcoming) — Double-quoted literals are also rewritten for `LIKE`, `NOT LIKE`, `REGEXP`, `RLIKE`, their `NOT` forms, and `IN` / `NOT IN` lists. Quoted identifiers and `BETWEEN` stay unchanged. [Issue #185](https://github.com/cyAquarius/just-test/issues/185).
+- **1.2.15** (upcoming) — The cleaned DDL cache key includes resolved resource URLs, so two ClassLoaders can load the same path with different contents. The same URL still hits. [Issue #186](https://github.com/cyAquarius/just-test/issues/186).
+- **1.2.15** (upcoming) — The JDK toolchain release-gate matrix resolves Maven home and compiles its checker once, so a default build does not start a Maven JVM for every matrix row. [Issue #187](https://github.com/cyAquarius/just-test/issues/187).
+- **1.2.15** (upcoming) — YAML keys that collide after normalization fail. An empty `expect.yaml` row, or a row with no `[C]` / `[CN]` and no assertable field, fails fast. Asserting no row still uses `[CN]`. [Issue #188](https://github.com/cyAquarius/just-test/issues/188).
 
 - **1.2.14** — Thread-scoped spies and real-bean intercepts keep Spring lifecycle callbacks on the real singleton’s own lifecycle. ThreadScope supports nested bean creation. [Issue #156](https://github.com/cyAquarius/just-test/issues/156).
 - **1.2.14** — Context caching distinguishes generic spy fields and preserves named and aliased thread-scoped bindings. Mock and spy definitions retain factory-method qualifiers. [Issue #157](https://github.com/cyAquarius/just-test/issues/157).

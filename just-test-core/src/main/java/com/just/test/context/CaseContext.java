@@ -129,14 +129,22 @@ public class CaseContext {
      * # Java
      * Map&lt;String, Object&gt; req = ctx.getMap("matchRequest");
      * </pre>
+     *
+     * <p>key 不存在或值为 null 时返回空 Map。key 存在且值不是 Map（字符串、List 等）时抛出
+     * {@link IllegalArgumentException}，信息包含 key、caseName 和 casePath。不会把 List 收成 Map。</p>
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> getMap(String key) {
         Object value = getParams().get(key);
+        if (value == null) {
+            return Collections.emptyMap();
+        }
         if (value instanceof Map) {
             return (Map<String, Object>) value;
         }
-        return Collections.emptyMap();
+        throw new IllegalArgumentException(String.format(
+                "[JustTest] Parameter '%s' in case '%s' (%s) must be a Map but was %s",
+                key, caseName, casePath, value.getClass().getSimpleName()));
     }
 
     @SuppressWarnings("unchecked")

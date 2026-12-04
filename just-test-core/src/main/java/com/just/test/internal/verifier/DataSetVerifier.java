@@ -79,7 +79,9 @@ public class DataSetVerifier {
         for (int i = 0; i < expectedRows.size(); i++) {
             Map<String, Object> expectedRow = expectedRows.get(i);
             if (expectedRow.isEmpty()) {
-                continue;
+                throw new IllegalArgumentException(String.format(
+                        "[JustTest] [%s] row[%d] is empty. Use [CN] to assert that no row exists.",
+                        tableName, i));
             }
             verifyRow(jdbcTemplate, tableName, expectedRow, i, failures);
         }
@@ -88,6 +90,12 @@ public class DataSetVerifier {
     private static void verifyRow(JdbcTemplate jdbcTemplate, String tableName,
                                   Map<String, Object> rawRow, int rowIndex, List<String> failures) {
         List<ParsedField> fields = parseFields(rawRow);
+        if (!hasRowTargetOrAssertion(fields)) {
+            throw new IllegalArgumentException(String.format(
+                    "[JustTest] [%s] row[%d] has no [C], [CN], or assertable field. "
+                            + "Use [CN] to assert that no row exists.",
+                    tableName, rowIndex));
+        }
 
         boolean assertNotExist = fields.stream()
                 .anyMatch(f -> BuiltInMatchers.FLAG_CN.equals(f.flag));
@@ -171,6 +179,18 @@ public class DataSetVerifier {
                         tableName, rowIndex, field.fieldName, expectedStr, actualStr));
             }
         }
+    }
+
+    private static boolean hasRowTargetOrAssertion(List<ParsedField> fields) {
+        for (ParsedField field : fields) {
+            if (BuiltInMatchers.FLAG_C.equals(field.flag) || BuiltInMatchers.FLAG_CN.equals(field.flag)) {
+                return true;
+            }
+            if (!BuiltInMatchers.FLAG_N.equals(field.flag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void buildWhereClause(List<ParsedField> fields, StringBuilder where, List<Object> params) {

@@ -2,6 +2,7 @@ package com.just.test.lifecycle;
 
 import com.just.test.annotation.CaseSource;
 import com.just.test.annotation.JustTest;
+import com.just.test.annotation.JustTestMarker;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,7 +12,13 @@ import org.springframework.boot.test.context.SpringBootTestContextBootstrapper;
 import org.springframework.test.context.BootstrapWith;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.context.support.DefaultTestContextBootstrapper;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -93,6 +100,28 @@ class JustTestClassValidationExtensionTest {
         assertTrue(failure.getMessage().contains("must not declare another @BootstrapWith"));
     }
 
+    @Test
+    void acceptsComposedJustTestAnnotation() {
+        assertDoesNotThrow(() -> JustTestClassValidationExtension.validateTestClass(ComposedJustTestCase.class));
+        assertDoesNotThrow(() -> JustTestClassValidationExtension.validateTestClass(MarkerComposedJustTestCase.class));
+    }
+
+    @Test
+    void rejectsComposedAnnotationThatBringsADifferentBootstrapper() {
+        ExtensionConfigurationException failure = assertThrows(ExtensionConfigurationException.class,
+                () -> JustTestClassValidationExtension.validateTestClass(DifferentBootstrapCase.class));
+
+        assertTrue(failure.getMessage().contains("must not declare another @BootstrapWith"));
+    }
+
+    @Test
+    void rejectsUnrelatedBootstrapperEvenWhenTheClassMatches() {
+        ExtensionConfigurationException failure = assertThrows(ExtensionConfigurationException.class,
+                () -> JustTestClassValidationExtension.validateTestClass(SameBootstrapperCase.class));
+
+        assertTrue(failure.getMessage().contains("must not declare another @BootstrapWith"));
+    }
+
     static class CaseSourceOnly implements JustTestLifecycle {
         @CaseSource
         void justCase() {
@@ -162,5 +191,60 @@ class JustTestClassValidationExtensionTest {
         @CaseSource
         void justCase() {
         }
+    }
+
+    @ComposedJustTest
+    static class ComposedJustTestCase implements JustTestLifecycle {
+        @CaseSource
+        void justCase() {
+        }
+    }
+
+    @MarkerComposedJustTest
+    static class MarkerComposedJustTestCase implements JustTestLifecycle {
+        @CaseSource
+        void justCase() {
+        }
+    }
+
+    @DifferentBootstrapJustTest
+    static class DifferentBootstrapCase implements JustTestLifecycle {
+        @CaseSource
+        void justCase() {
+        }
+    }
+
+    @JustTest
+    @SameBootstrapper
+    static class SameBootstrapperCase implements JustTestLifecycle {
+        @CaseSource
+        void justCase() {
+        }
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.TYPE)
+    @JustTest
+    @interface ComposedJustTest {
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.TYPE)
+    @JustTestMarker
+    @BootstrapWith(SpringBootTestContextBootstrapper.class)
+    @interface MarkerComposedJustTest {
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.TYPE)
+    @JustTest
+    @BootstrapWith(DefaultTestContextBootstrapper.class)
+    @interface DifferentBootstrapJustTest {
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.TYPE)
+    @BootstrapWith(SpringBootTestContextBootstrapper.class)
+    @interface SameBootstrapper {
     }
 }

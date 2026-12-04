@@ -21,13 +21,14 @@ import java.lang.annotation.Target;
  * 普通 JUnit 测试方法必须放在未标注 {@code @JustTest} 的独立测试类中。
  * 未实现接口或不兼容的 JUnit 方法会在 {@code BeforeAll} 失败。</p>
  *
- * <p>不要与 {@code @SpringBootTest}、其他 {@code @BootstrapWith}、类或 case 方法级
- * {@code @Transactional}/{@code @Sql} 组合；框架会在执行前报告这些不兼容配置。</p>
+ * <p>可以再作为组合注解的元注解。测试类上不要与 {@code @SpringBootTest}、其他
+ * {@code @BootstrapWith}、类或 case 方法级 {@code @Transactional}/{@code @Sql} 组合；
+ * 框架会在执行前报告这些不兼容配置。组合注解若再引入不同的 bootstrapper，同样失败。</p>
  *
  * <p>框架基础配置由 Spring Test 的 ContextCustomizer 注册，因此这里不声明配置类；
  * Spring Boot 会自动发现消费工程的专用测试启动配置。</p>
  */
-@Target(ElementType.TYPE)
+@Target({ElementType.TYPE, ElementType.ANNOTATION_TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @JustTestMarker
 @ExtendWith({JustTestClassValidationExtension.class, SpringExtension.class})

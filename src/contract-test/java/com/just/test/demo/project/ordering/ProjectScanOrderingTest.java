@@ -11,16 +11,20 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.util.ClassUtils;
 
 import javax.sql.DataSource;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProjectScanOrderingTest {
@@ -52,6 +56,34 @@ class ProjectScanOrderingTest {
         }
     }
 
+    @Test
+    void excludedMyBatisAutoConfigurationStillSuppliesAFactory() throws Exception {
+        URL artifact = Paths.get("target", "test-fixtures", "mybatis-autoconfigure.jar").toUri().toURL();
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {artifact}, getClass().getClassLoader());
+             AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            assertTrue(ClassUtils.isPresent(
+                    "org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration", loader));
+            context.setClassLoader(loader);
+            // excludeAutoConfiguration 最终写入 spring.autoconfigure.exclude。
+            // 自动配置类只在 fixture jar 里，测试源码不能引用它的 Class。
+            Map<String, Object> excluded = new HashMap<String, Object>();
+            excluded.put("spring.autoconfigure.exclude",
+                    "org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration");
+            excluded.put("mybatis.configuration.map-underscore-to-camel-case", "true");
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource(
+                    "excludeMyBatisAutoConfiguration", excluded));
+            context.register(JustTestDataSourceConfig.class, ExcludedAutoConfigProject.class);
+            context.refresh();
+
+            SqlSessionFactory factory = context.getBean(SqlSessionFactory.class);
+            assertSame(context.getBean("justTestDataSource", DataSource.class),
+                    factory.getConfiguration().getEnvironment().getDataSource());
+            assertTrue(context.containsBean("sqlSessionTemplate"));
+            assertTrue(factory.getConfiguration().hasMapper(ProjectRecordMapper.class));
+            assertFalse(factory.getConfiguration().isMapUnderscoreToCamelCase());
+        }
+    }
+
     private void assertScannedBeans(Class<?> bootstrap) {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.setAllowBeanDefinitionOverriding(false);
@@ -77,5 +109,10 @@ class ProjectScanOrderingTest {
     @JustTestProject(basePackages = "com.just.test.demo.project.fixtures.persist",
             mapperPackages = "com.just.test.demo.project.fixtures.persist.mapper")
     static class AutoConfiguredProject {
+    }
+
+    @JustTestProject(basePackages = "com.just.test.demo.project.fixtures.persist",
+            mapperPackages = "com.just.test.demo.project.fixtures.persist.mapper")
+    static class ExcludedAutoConfigProject {
     }
 }

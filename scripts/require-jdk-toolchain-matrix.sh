@@ -7,6 +7,23 @@ script="${root}/scripts/require-jdk-toolchain.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 
+# Resolve Maven home and compile the checker once. Each row still runs the script,
+# but a default build must not start a Maven JVM per row just to find Maven home.
+maven_home="${JUST_TEST_MAVEN_HOME:-}"
+if [[ -z "${maven_home}" ]]; then
+  maven_home="$(mvn -B -v | sed -n 's/^Maven home: //p')"
+fi
+if [[ -z "${maven_home}" || ! -d "${maven_home}/lib" ]]; then
+  echo "require-jdk-toolchain-matrix: could not resolve Maven home" >&2
+  exit 1
+fi
+toolchain_classes="${tmp}/toolchain-classes"
+mkdir -p "${toolchain_classes}"
+javac -proc:none -cp "${maven_home}/lib/*" -d "${toolchain_classes}" \
+  "${root}/scripts/RequireJdkToolchain.java"
+export JUST_TEST_MAVEN_HOME="${maven_home}"
+export JUST_TEST_TOOLCHAIN_CLASSES="${toolchain_classes}"
+
 failed=0
 jdk8_range='[1.8,1.9),[8,9)'
 jdk17_range='[17,18)'

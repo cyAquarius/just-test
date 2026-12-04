@@ -86,21 +86,38 @@ final class SqlTextRewriter {
         }
         StringBuilder result = new StringBuilder(sql.length());
         Deque<Boolean> stringFunctionScopes = new ArrayDeque<>();
+        Deque<Boolean> inListScopes = new ArrayDeque<>();
         boolean pendingStringFunction = false;
+        boolean pendingNot = false;
+        boolean pendingLike = false;
+        boolean pendingIn = false;
         int index = 0;
         while (index < sql.length()) {
             char current = sql.charAt(index);
             boolean inStringFunction = !stringFunctionScopes.isEmpty() && stringFunctionScopes.peek();
+            boolean inInList = !inListScopes.isEmpty() && inListScopes.peek();
             if (current == '\'') {
                 index = appendQuoted(sql, index, current, result, false);
                 pendingStringFunction = false;
+                pendingNot = false;
+                pendingLike = false;
+                pendingIn = false;
             } else if (current == '`') {
                 index = appendQuoted(sql, index, current, result, false);
                 pendingStringFunction = false;
+                pendingNot = false;
+                pendingLike = false;
+                pendingIn = false;
             } else if (current == '"') {
-                index = appendQuoted(sql, index, current, result,
-                        inStringFunction || followsComparisonOperator(sql, index));
+                boolean convert = inStringFunction
+                        || followsComparisonOperator(sql, index)
+                        || pendingLike
+                        || (inInList && followsInListSeparator(sql, index));
+                index = appendQuoted(sql, index, current, result, convert);
                 pendingStringFunction = false;
+                pendingNot = false;
+                pendingLike = false;
+                pendingIn = false;
             } else if (startsLineComment(sql, index)) {
                 index = appendLineComment(sql, index, result);
             } else if (startsBlockComment(sql, index)) {
@@ -112,25 +129,49 @@ final class SqlTextRewriter {
                 }
                 String identifier = sql.substring(index, end);
                 result.append(identifier);
-                pendingStringFunction = STRING_FUNCTIONS.contains(identifier.toUpperCase(Locale.ROOT));
+                String upper = identifier.toUpperCase(Locale.ROOT);
+                boolean likeFamily = isLikeFamily(upper);
+                boolean inOperator = "IN".equals(upper);
+                if (pendingNot && (likeFamily || inOperator)) {
+                    pendingLike = likeFamily;
+                    pendingIn = inOperator;
+                    pendingNot = false;
+                } else {
+                    pendingLike = likeFamily;
+                    pendingIn = inOperator;
+                    pendingNot = "NOT".equals(upper);
+                }
+                pendingStringFunction = STRING_FUNCTIONS.contains(upper);
                 index = end;
             } else if (current == '(') {
-                boolean active = inStringFunction || pendingStringFunction;
-                stringFunctionScopes.push(active);
+                stringFunctionScopes.push(inStringFunction || pendingStringFunction);
+                inListScopes.push(pendingIn);
                 result.append(current);
                 pendingStringFunction = false;
+                pendingNot = false;
+                pendingLike = false;
+                pendingIn = false;
                 index++;
             } else if (current == ')') {
                 if (!stringFunctionScopes.isEmpty()) {
                     stringFunctionScopes.pop();
                 }
+                if (!inListScopes.isEmpty()) {
+                    inListScopes.pop();
+                }
                 result.append(current);
                 pendingStringFunction = false;
+                pendingNot = false;
+                pendingLike = false;
+                pendingIn = false;
                 index++;
             } else {
                 result.append(current);
                 if (!Character.isWhitespace(current)) {
                     pendingStringFunction = false;
+                    pendingNot = false;
+                    pendingLike = false;
+                    pendingIn = false;
                 }
                 index++;
             }
@@ -500,6 +541,25 @@ final class SqlTextRewriter {
         }
         return current == '!' || current == '<'
                 || (current == '>' && (index == 0 || sql.charAt(index - 1) != '-'));
+    }
+
+    private static boolean isLikeFamily(String upperIdentifier) {
+        return "LIKE".equals(upperIdentifier)
+                || "REGEXP".equals(upperIdentifier)
+                || "RLIKE".equals(upperIdentifier);
+    }
+
+    /** {@code IN} / {@code NOT IN} 列表里，紧跟 {@code (} 或 {@code ,} 的双引号才是字面量。 */
+    private static boolean followsInListSeparator(String sql, int quoteIndex) {
+        int index = quoteIndex - 1;
+        while (index >= 0 && Character.isWhitespace(sql.charAt(index))) {
+            index--;
+        }
+        if (index < 0) {
+            return false;
+        }
+        char current = sql.charAt(index);
+        return current == '(' || current == ',';
     }
 
     private static int appendQuoted(String sql, int index, char quote,

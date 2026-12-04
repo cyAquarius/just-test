@@ -5,7 +5,16 @@ import com.just.test.internal.context.CaseExecutionContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SchemaInitializerTest {
 
@@ -163,5 +172,91 @@ class SchemaInitializerTest {
             CaseExecutionContext.clear();
             dataSource.destroy();
         }
+    }
+
+    @Test
+    void cleanedSchemaCacheKeepsClassLoaderResourcesApart() throws Exception {
+        Path alphaRoot = Files.createTempDirectory("just-test-schema-alpha");
+        Path betaRoot = Files.createTempDirectory("just-test-schema-beta");
+        writeSchema(alphaRoot, "CREATE TABLE alpha_marker(id INT)");
+        writeSchema(betaRoot, "CREATE TABLE beta_marker(id INT)");
+        ClassLoader previous = Thread.currentThread().getContextClassLoader();
+        try (URLClassLoader alphaLoader = schemaLoader(alphaRoot);
+             URLClassLoader betaLoader = schemaLoader(betaRoot)) {
+            Thread.currentThread().setContextClassLoader(alphaLoader);
+            assertEquals(Integer.valueOf(0), countRows("alpha-loader", "alpha_marker"));
+            assertThrows(Exception.class, () -> countRows("alpha-loader-miss", "beta_marker"));
+
+            Thread.currentThread().setContextClassLoader(betaLoader);
+            assertEquals(Integer.valueOf(0), countRows("beta-loader", "beta_marker"));
+            assertThrows(Exception.class, () -> countRows("beta-loader-miss", "alpha_marker"));
+        } finally {
+            Thread.currentThread().setContextClassLoader(previous);
+            deleteRecursively(alphaRoot);
+            deleteRecursively(betaRoot);
+        }
+    }
+
+    private static URLClassLoader schemaLoader(Path root) throws Exception {
+        return new SchemaResourceLoader(root);
+    }
+
+    /**
+     * 同一 classpath 路径只暴露这个目录里的 schema.sql，类仍从测试 ClassLoader 加载。
+     */
+    private static final class SchemaResourceLoader extends URLClassLoader {
+        private final Path root;
+
+        private SchemaResourceLoader(Path root) throws Exception {
+            super(new URL[] {root.toUri().toURL()}, SchemaInitializerTest.class.getClassLoader());
+            this.root = root;
+        }
+
+        @Override
+        public URL getResource(String name) {
+            if ("sql/schema.sql".equals(name)) {
+                Path file = root.resolve(name);
+                if (Files.isRegularFile(file)) {
+                    try {
+                        return file.toUri().toURL();
+                    } catch (IOException e) {
+                        return null;
+                    }
+                }
+            }
+            return super.getResource(name);
+        }
+    }
+
+    private static void writeSchema(Path root, String ddl) throws IOException {
+        Path file = root.resolve("sql").resolve("schema.sql");
+        Files.createDirectories(file.getParent());
+        Files.write(file, ddl.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Integer countRows(String caseName, String table) {
+        JustTestRoutingDataSource dataSource = new JustTestRoutingDataSource(URL);
+        try {
+            CaseExecutionContext.bind(new CaseContext(caseName, "test/" + caseName));
+            JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+            SchemaInitializer.initialize(jdbcTemplate, "classpath:sql/schema.sql");
+            return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
+        } finally {
+            CaseExecutionContext.clear();
+            dataSource.destroy();
+        }
+    }
+
+    private static void deleteRecursively(Path root) throws IOException {
+        if (!Files.exists(root)) {
+            return;
+        }
+        Files.walk(root).sorted(Comparator.reverseOrder()).forEach(path -> {
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
     }
 }

@@ -168,6 +168,45 @@ class DataSetVerifierTest {
     }
 
     @Test
+    void rejectsEmptyExpectRowAndRowWithOnlyIgnoredFields() {
+        SingleConnectionDataSource dataSource = new SingleConnectionDataSource(
+                "jdbc:h2:mem:verifier_empty_row;MODE=MySQL;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1",
+                "sa", "", true);
+        try {
+            JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+            jdbcTemplate.execute("CREATE TABLE sample(id INT)");
+            jdbcTemplate.update("INSERT INTO sample(id) VALUES (1)");
+
+            Map<String, Object> emptyRow = new LinkedHashMap<>();
+            Map<String, Object> emptyExpect = new LinkedHashMap<>();
+            emptyExpect.put("sample", Arrays.asList(emptyRow));
+            IllegalArgumentException empty = assertThrows(IllegalArgumentException.class,
+                    () -> DataSetVerifier.verifyFromMap(jdbcTemplate, emptyExpect));
+            assertTrue(empty.getMessage().contains("sample"), empty.getMessage());
+            assertTrue(empty.getMessage().contains("row[0]"), empty.getMessage());
+            assertTrue(empty.getMessage().contains("empty"), empty.getMessage());
+            assertTrue(empty.getMessage().contains("[CN]"), empty.getMessage());
+
+            Map<String, Object> ignoredRow = new LinkedHashMap<>();
+            ignoredRow.put("id[N]", 1);
+            Map<String, Object> ignoredExpect = new LinkedHashMap<>();
+            ignoredExpect.put("sample", Arrays.asList(ignoredRow));
+            IllegalArgumentException ignored = assertThrows(IllegalArgumentException.class,
+                    () -> DataSetVerifier.verifyFromMap(jdbcTemplate, ignoredExpect));
+            assertTrue(ignored.getMessage().contains("[C]"), ignored.getMessage());
+            assertTrue(ignored.getMessage().contains("[CN]"), ignored.getMessage());
+
+            Map<String, Object> plainRow = new LinkedHashMap<>();
+            plainRow.put("id", 1);
+            Map<String, Object> plainExpect = new LinkedHashMap<>();
+            plainExpect.put("sample", Arrays.asList(plainRow));
+            assertTrue(DataSetVerifier.verifyFromMap(jdbcTemplate, plainExpect).isEmpty());
+        } finally {
+            dataSource.destroy();
+        }
+    }
+
+    @Test
     void rejectsUnsafeWhereColumnNames() {
         Map<String, Object> expectedRow = new LinkedHashMap<>();
         expectedRow.put("id;drop[C]", 1);
