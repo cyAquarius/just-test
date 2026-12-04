@@ -739,6 +739,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - **1.2.15**（待发布）— 清理后的 DDL 缓存 key 带上解析到的资源 URL，因此两个 ClassLoader 可以用同一路径加载不同内容。相同 URL 仍然命中。[Issue #186](https://github.com/cyAquarius/just-test/issues/186)。
 - **1.2.15**（待发布）— JDK toolchain 发布门禁矩阵只解析一次 Maven home，并只编译一次检查器，默认构建不会为每一行再启动一个 Maven JVM。[Issue #187](https://github.com/cyAquarius/just-test/issues/187)。
 - **1.2.15**（待发布）— 归一化后冲突的 YAML key 会失败。空的 `expect.yaml` 行，或没有 `[C]` / `[CN]` 且没有可断言字段的行，会立即失败。断言没有行仍使用 `[CN]`。[Issue #188](https://github.com/cyAquarius/just-test/issues/188)。
+- **1.2.15**（待发布）— `[J]` 在实际值的 Map、List 或对象含有循环引用时抛出明确错误。没有环、只是被共享的子结构仍按原来的方式比较。[Issue #190](https://github.com/cyAquarius/just-test/issues/190)。
 
 - **1.2.14** — 线程级 spy 与真实 Bean 拦截不再把 Spring 初始化和销毁回调转给真实单例。ThreadScope 支持嵌套获取不同 Bean。 [Issue #156](https://github.com/cyAquarius/just-test/issues/156)。
 - **1.2.14** — 修复泛型 spy、命名及别名 mock 的 Context 缓存绑定。Bean 替换与包装保留工厂方法 qualifier。 [Issue #157](https://github.com/cyAquarius/just-test/issues/157)。

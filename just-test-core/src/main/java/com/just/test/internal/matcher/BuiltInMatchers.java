@@ -1,9 +1,13 @@
 package com.just.test.internal.matcher;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONFactory;
 import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.writer.FieldWriter;
+import com.alibaba.fastjson2.writer.ObjectWriter;
 import com.just.test.internal.verifier.ExactComparison;
 
+import java.lang.reflect.Array;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -18,9 +22,13 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -516,7 +524,7 @@ public final class BuiltInMatchers {
          * 先把实际值收成可比较的 JSON 结构。文本按 JSON 解析，{@code byte[]} 按 UTF-8，
          * {@link Clob}（含 {@link java.sql.NClob}）读字符内容。Map / List 按结构比较，
          * 其中的普通对象与顶层对象一样序列化并保留 null 字段。键和 JSON 标量保持原样，
-         * 因此 null 键不会被写成字符串 {@code "null"}。
+         * 因此 null 键不会被写成字符串 {@code "null"}。循环引用直接失败，不写成 {@code $ref}。
          */
         private static Object parseActual(Object actualValue) {
             if (actualValue instanceof CharSequence) {
@@ -528,36 +536,131 @@ public final class BuiltInMatchers {
             if (actualValue instanceof Clob) {
                 return parseJson(readClob((Clob) actualValue), "actual");
             }
-            return normalizeStructure(actualValue);
+            return normalizeStructure(actualValue,
+                    Collections.<Object>newSetFromMap(new IdentityHashMap<Object, Boolean>()));
         }
 
         /**
          * 递归把 Map / List 里的普通对象收成 JSON。null、字符串、布尔和数值直接留下，
          * 键不改写。这样 {@code List<Dto>} 和 {@code Map<String, Dto>} 与顶层 POJO 走同一套
          * {@link JSON#toJSONString}，已经是 JSON 值的 Map / List 仍然按原结构比较。
+         * {@code path} 只记录当前递归路径上的对象；同一个无环子节点出现两次仍正常比较。
          */
-        private static Object normalizeStructure(Object value) {
+        private static Object normalizeStructure(Object value, Set<Object> path) {
             if (value instanceof Map) {
-                Map<?, ?> source = (Map<?, ?>) value;
-                Map<Object, Object> normalized = new LinkedHashMap<Object, Object>();
-                for (Map.Entry<?, ?> entry : source.entrySet()) {
-                    normalized.put(entry.getKey(), normalizeStructure(entry.getValue()));
+                if (!path.add(value)) {
+                    throw circularReference();
                 }
-                return normalized;
+                try {
+                    Map<?, ?> source = (Map<?, ?>) value;
+                    Map<Object, Object> normalized = new LinkedHashMap<Object, Object>();
+                    for (Map.Entry<?, ?> entry : source.entrySet()) {
+                        normalized.put(entry.getKey(), normalizeStructure(entry.getValue(), path));
+                    }
+                    return normalized;
+                } finally {
+                    path.remove(value);
+                }
             }
             if (value instanceof List) {
-                List<?> source = (List<?>) value;
-                List<Object> normalized = new ArrayList<Object>(source.size());
-                for (Object item : source) {
-                    normalized.add(normalizeStructure(item));
+                if (!path.add(value)) {
+                    throw circularReference();
                 }
-                return normalized;
+                try {
+                    List<?> source = (List<?>) value;
+                    List<Object> normalized = new ArrayList<Object>(source.size());
+                    for (Object item : source) {
+                        normalized.add(normalizeStructure(item, path));
+                    }
+                    return normalized;
+                } finally {
+                    path.remove(value);
+                }
             }
-            if (value == null || value instanceof String
-                    || value instanceof Boolean || value instanceof Number) {
+            if (isJsonLeaf(value)) {
                 return value;
             }
+            detectCycle(value, path);
             return parseJson(JSON.toJSONString(value, JSONWriter.Feature.WriteNulls), "actual");
+        }
+
+        /**
+         * 检查 fastjson 在只开 {@code WriteNulls}、不开 {@code FieldBased} 和
+         * {@code ReferenceDetection} 时会继续递归的子节点。回到当前路径上的对象即循环引用。
+         * {@code this$} 以及 {@code Throwable.cause == this} 不会被序列化，因此不算循环。
+         */
+        private static void detectCycle(Object value, Set<Object> path) {
+            if (isJsonLeaf(value)) {
+                return;
+            }
+            if (!path.add(value)) {
+                throw circularReference();
+            }
+            try {
+                if (value instanceof Map) {
+                    for (Object child : ((Map<?, ?>) value).values()) {
+                        detectCycle(child, path);
+                    }
+                    return;
+                }
+                if (value instanceof Collection) {
+                    for (Object child : (Collection<?>) value) {
+                        detectCycle(child, path);
+                    }
+                    return;
+                }
+                Class<?> type = value.getClass();
+                if (type.isArray()) {
+                    if (type.getComponentType().isPrimitive()) {
+                        return;
+                    }
+                    int length = Array.getLength(value);
+                    for (int i = 0; i < length; i++) {
+                        detectCycle(Array.get(value, i), path);
+                    }
+                    return;
+                }
+                detectBeanCycle(value, path);
+            } finally {
+                path.remove(value);
+            }
+        }
+
+        /**
+         * fastjson 的 {@code getFieldWriters()} 是原始 {@code List}，读字段值也走原始 {@code FieldWriter}。
+         * 只跟着它实际会序列化的属性走，因此 {@code FieldBased} 仍然关闭。
+         */
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        private static void detectBeanCycle(Object value, Set<Object> path) {
+            ObjectWriter objectWriter = JSONFactory.getDefaultObjectWriterProvider()
+                    .getObjectWriter(value.getClass(), value.getClass(), false);
+            List fieldWriters = objectWriter.getFieldWriters();
+            for (int i = 0; i < fieldWriters.size(); i++) {
+                FieldWriter fieldWriter = (FieldWriter) fieldWriters.get(i);
+                if (fieldWriter.fieldName != null && fieldWriter.fieldName.startsWith("this$")) {
+                    continue;
+                }
+                Object fieldValue = fieldWriter.getFieldValue(value);
+                if (fieldValue == value
+                        && fieldWriter.fieldClass == Throwable.class
+                        && fieldWriter.field != null
+                        && fieldWriter.field.getDeclaringClass() == Throwable.class) {
+                    continue;
+                }
+                detectCycle(fieldValue, path);
+            }
+        }
+
+        private static boolean isJsonLeaf(Object value) {
+            return value == null
+                    || value instanceof String
+                    || value instanceof Boolean
+                    || value instanceof Number;
+        }
+
+        private static IllegalArgumentException circularReference() {
+            return new IllegalArgumentException(
+                    "[JustTest] [J] actual contains a circular reference");
         }
 
         private static String readClob(Clob clob) {

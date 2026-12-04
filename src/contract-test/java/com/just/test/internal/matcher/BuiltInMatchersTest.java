@@ -1,6 +1,7 @@
 package com.just.test.internal.matcher;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import com.alibaba.fastjson2.JSON;
 import javax.sql.rowset.serial.SerialClob;
@@ -12,13 +13,16 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -166,6 +170,90 @@ class BuiltInMatchersTest {
     }
 
     @Test
+    void jsonMatcherRejectsSelfReferentialMap() {
+        Map<String, Object> value = new LinkedHashMap<String, Object>();
+        value.put("name", "root");
+        value.put("self", value);
+        assertCircularReference(() -> BuiltInMatchers.jsonMatcher("{}").matches(value));
+    }
+
+    @Test
+    void jsonMatcherRejectsSelfReferentialList() {
+        List<Object> value = new ArrayList<Object>();
+        value.add("x");
+        value.add(value);
+        assertCircularReference(() -> BuiltInMatchers.jsonMatcher("[]").matches(value));
+    }
+
+    @Test
+    void jsonMatcherRejectsMapAndListCycle() {
+        Map<String, Object> map = new LinkedHashMap<String, Object>();
+        List<Object> list = new ArrayList<Object>();
+        map.put("list", list);
+        list.add(map);
+        assertCircularReference(() -> BuiltInMatchers.jsonMatcher("{}").matches(map));
+        assertCircularReference(() -> BuiltInMatchers.jsonMatcher("[]").matches(list));
+    }
+
+    @Test
+    void jsonMatcherAllowsSharedAcyclicSubtree() {
+        Map<String, Object> child = new LinkedHashMap<String, Object>();
+        child.put("a", "x");
+        Map<String, Object> parent = new LinkedHashMap<String, Object>();
+        parent.put("left", child);
+        parent.put("right", child);
+        assertTrue(BuiltInMatchers.jsonMatcher(
+                "{\"left\":{\"a\":\"x\"},\"right\":{\"a\":\"x\"}}").matches(parent));
+        assertFalse(BuiltInMatchers.jsonMatcher(
+                "{\"left\":{\"a\":\"other\"},\"right\":{\"a\":\"x\"}}").matches(parent));
+
+        List<Object> nested = new ArrayList<Object>();
+        nested.add("x");
+        List<Object> lists = new ArrayList<Object>();
+        lists.add(nested);
+        lists.add(nested);
+        assertTrue(BuiltInMatchers.jsonMatcher("[[\"x\"],[\"x\"]]").matches(lists));
+        assertFalse(BuiltInMatchers.jsonMatcher("[[\"x\"],[\"y\"]]").matches(lists));
+
+        SelfRefPayload shared = new SelfRefPayload();
+        shared.setName("x");
+        Map<String, Object> sharedParent = new LinkedHashMap<String, Object>();
+        sharedParent.put("a", shared);
+        sharedParent.put("b", shared);
+        assertTrue(BuiltInMatchers.jsonMatcher(
+                "{\"a\":{\"links\":null,\"name\":\"x\",\"self\":null},"
+                        + "\"b\":{\"links\":null,\"name\":\"x\",\"self\":null}}").matches(sharedParent));
+    }
+
+    @Test
+    void jsonMatcherRejectsSelfReferentialPojo() {
+        SelfRefPayload self = new SelfRefPayload();
+        self.setName("root");
+        self.setSelf(self);
+        assertCircularReference(() -> BuiltInMatchers.jsonMatcher("{}").matches(self));
+
+        SelfRefPayload left = new SelfRefPayload();
+        SelfRefPayload right = new SelfRefPayload();
+        left.setName("left");
+        right.setName("right");
+        left.setSelf(right);
+        right.setSelf(left);
+        assertCircularReference(() -> BuiltInMatchers.jsonMatcher("{}").matches(left));
+
+        SelfRefPayload node = new SelfRefPayload();
+        node.setName("node");
+        Map<String, Object> links = new LinkedHashMap<String, Object>();
+        links.put("node", node);
+        node.setLinks(links);
+        assertCircularReference(() -> BuiltInMatchers.jsonMatcher("{}").matches(node));
+
+        SelfRefPayload acyclic = new SelfRefPayload();
+        acyclic.setName("ok");
+        assertTrue(BuiltInMatchers.jsonMatcher(
+                "{\"links\":null,\"name\":\"ok\",\"self\":null}").matches(acyclic));
+    }
+
+    @Test
     void dateToleranceOverflowNamesFieldAndCase() {
         assertInvalidDateTolerance("D99999999999");
     }
@@ -211,6 +299,19 @@ class BuiltInMatchersTest {
         assertTrue(bare.getMessage().contains("field '[CC]'"), bare.getMessage());
         assertTrue(bare.getMessage().contains("'(unknown)'"), bare.getMessage());
         assertTrue(bare.getMessage().contains("case-sensitive"), bare.getMessage());
+    }
+
+    private static void assertCircularReference(Executable executable) {
+        Throwable thrown = null;
+        try {
+            executable.execute();
+        } catch (Throwable ex) {
+            thrown = ex;
+        }
+        assertNotNull(thrown, "expected IllegalArgumentException");
+        assertFalse(thrown instanceof StackOverflowError, thrown.toString());
+        assertTrue(thrown instanceof IllegalArgumentException, thrown.toString());
+        assertEquals("[JustTest] [J] actual contains a circular reference", thrown.getMessage());
     }
 
     private static void assertDateFlagPasses(Object actual, String ignoredExpected) {
@@ -278,6 +379,36 @@ class BuiltInMatchersTest {
 
         public void setA(String value) {
             this.a = value;
+        }
+    }
+
+    static final class SelfRefPayload {
+        private String name;
+        private SelfRefPayload self;
+        private Map<String, Object> links;
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String value) {
+            this.name = value;
+        }
+
+        public SelfRefPayload getSelf() {
+            return self;
+        }
+
+        public void setSelf(SelfRefPayload value) {
+            this.self = value;
+        }
+
+        public Map<String, Object> getLinks() {
+            return links;
+        }
+
+        public void setLinks(Map<String, Object> value) {
+            this.links = value;
         }
     }
 }
