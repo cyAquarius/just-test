@@ -282,7 +282,7 @@ src/test/java/com/example/justtest/order/
 
 - H2、事务管理器、`JdbcTemplate`。
 - 默认组件扫描 denylist。**不**排除 `FeignAutoConfiguration` / `FeignContext`。
-- 声明 `mapperPackages` 时注册 MapperScan。已有的 `SqlSessionFactory` 优先。有 MyBatis 或 MyBatis-Plus 自动配置时，由自动配置使用主 `justTestDataSource` 并绑定属性（如 `mybatis.*`）。无自动配置时，JustTest 补齐缺少的工厂和模板。
+- 声明 `mapperPackages` 时注册 MapperScan。已有的 `SqlSessionFactory` 优先。已经注册的 MyBatis 或 MyBatis-Plus 自动配置使用主 `justTestDataSource` 并绑定属性（如 `mybatis.*`）。没有注册工厂时（包括排除了该自动配置），JustTest 补齐缺少的工厂和模板。
 - 框架不选择 Feign HTTP 客户端。
 - 框架不自动 mock Redis、对象存储、SDK 或其他非 Feign Bean。
 
@@ -518,7 +518,8 @@ public TaskCenterClient taskCenterClient() {
 - 应用自己声明的 MyBatis 工厂和 MyBatis 自动配置创建的工厂都会改写 Mapper SQL。
 - `DATE_FORMAT` 改写走 MyBatis `StatementHandler` 拦截器。格式参数必须是字符串字面量，`%M` 输出英文月份名。
 - 纯 `JdbcTemplate` SQL 若不经过该拦截器，则不会改写。
-- 历史双引号字符串只在已知字符串函数参数，以及比较运算符右值中兼容。
+- 历史双引号字符串只在这些位置改写：`REPLACE`、`CONCAT`、`CONCAT_WS`、`INSERT`、`LOCATE`、`INSTR`、`POSITION`、`SUBSTRING_INDEX` 的参数；`=`、`!=`、`<>`、`<`、`>`、`<=`、`>=` 的右值；`LIKE`、`NOT LIKE`、`REGEXP`、`RLIKE`、`NOT REGEXP`、`NOT RLIKE` 的操作数；以及 `IN` / `NOT IN` 列表中的项。
+- `"column"` 这类双引号标识符保持为标识符。`BETWEEN` 以及其余 MySQL 方言不改写。
 - 新 SQL 应使用标准单引号。该限制同时写在[边界](#boundaries)。
 
 <a id="yaml"></a>
@@ -731,6 +732,13 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - **1.2.15**（待发布）— 内置异常、返回值和数据库校验的配置错误仍是主失败，并保留用例里的原始异常。[Issue #175](https://github.com/cyAquarius/just-test/issues/175)。
 - **1.2.15**（待发布）— 返回对象上值为 null 的字段在结果比较时仍然存在，列表元素上的 null 字段也一样。`[J]` 的实际值是对象时会保留该 null。Map 缺键仍然报 `missing field`。[Issue #177](https://github.com/cyAquarius/just-test/issues/177)。
 - **1.2.15**（待发布）— `[J]` 把 List 或 Map 里的对象按 JSON 比较，因此 DTO 的 List 或 Map 与顶层对象按同一结构匹配。已经是 JSON 值的 List 或 Map 仍然匹配。[Issue #179](https://github.com/cyAquarius/just-test/issues/179)。
+- **1.2.15**（待发布）— `CaseContext.getMap` 在值存在且不是 Map 时抛出异常。key 缺失或值为 null 时仍返回空 Map。[Issue #182](https://github.com/cyAquarius/just-test/issues/182)。
+- **1.2.15**（待发布）— MyBatis 自动配置在 classpath 上但未注册时（包括 `excludeAutoConfiguration`），`mapperPackages` 会补 `SqlSessionFactory`。已有工厂仍然优先。[Issue #183](https://github.com/cyAquarius/just-test/issues/183)。
+- **1.2.15**（待发布）— 组合出来的 `@JustTest` 不再被当成第二个 `@BootstrapWith`。测试类上直接声明的 `@BootstrapWith`，或组合注解带来不同 bootstrapper，仍然失败。[Issue #184](https://github.com/cyAquarius/just-test/issues/184)。
+- **1.2.15**（待发布）— 双引号字面量也改写 `LIKE`、`NOT LIKE`、`REGEXP`、`RLIKE` 及其 `NOT` 形式，以及 `IN` / `NOT IN` 列表。双引号标识符和 `BETWEEN` 保持不变。[Issue #185](https://github.com/cyAquarius/just-test/issues/185)。
+- **1.2.15**（待发布）— 清理后的 DDL 缓存 key 带上解析到的资源 URL，因此两个 ClassLoader 可以用同一路径加载不同内容。相同 URL 仍然命中。[Issue #186](https://github.com/cyAquarius/just-test/issues/186)。
+- **1.2.15**（待发布）— JDK toolchain 发布门禁矩阵只解析一次 Maven home，并只编译一次检查器，默认构建不会为每一行再启动一个 Maven JVM。[Issue #187](https://github.com/cyAquarius/just-test/issues/187)。
+- **1.2.15**（待发布）— 归一化后冲突的 YAML key 会失败。空的 `expect.yaml` 行，或没有 `[C]` / `[CN]` 且没有可断言字段的行，会立即失败。断言没有行仍使用 `[CN]`。[Issue #188](https://github.com/cyAquarius/just-test/issues/188)。
 
 - **1.2.14** — 线程级 spy 与真实 Bean 拦截不再把 Spring 初始化和销毁回调转给真实单例。ThreadScope 支持嵌套获取不同 Bean。 [Issue #156](https://github.com/cyAquarius/just-test/issues/156)。
 - **1.2.14** — 修复泛型 spy、命名及别名 mock 的 Context 缓存绑定。Bean 替换与包装保留工厂方法 qualifier。 [Issue #157](https://github.com/cyAquarius/just-test/issues/157)。

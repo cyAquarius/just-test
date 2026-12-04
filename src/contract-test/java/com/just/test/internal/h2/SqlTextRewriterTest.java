@@ -238,4 +238,25 @@ class SqlTextRewriterTest {
                         + "AND category = 'A'",
                 SqlTextRewriter.rewriteDoubleQuotedLiterals(sql));
     }
+
+    @Test
+    void rewritesDoubleQuotedLiteralsAfterLikeFamilyAndInLists() {
+        assertEquals("SELECT \"name\" FROM t WHERE name LIKE 'abc%' AND id IN ('1','2')",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "SELECT \"name\" FROM t WHERE name LIKE \"abc%\" AND id IN (\"1\",\"2\")"));
+        assertEquals("WHERE name NOT LIKE 'x' AND name NOT REGEXP 'y' AND name NOT RLIKE 'z' "
+                        + "AND id NOT IN ('1', '2')",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "WHERE name NOT LIKE \"x\" AND name NOT REGEXP \"y\" AND name NOT RLIKE \"z\" "
+                                + "AND id NOT IN (\"1\", \"2\")"));
+        assertEquals("WHERE name rlike '^a' AND id in ('1')",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "WHERE name rlike \"^a\" AND id in (\"1\")"));
+        assertEquals("WHERE id IN (SELECT \"id\" FROM t WHERE name = 'a')",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "WHERE id IN (SELECT \"id\" FROM t WHERE name = \"a\")"));
+        assertEquals("SELECT * FROM t WHERE name BETWEEN \"a\" AND \"b\"",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "SELECT * FROM t WHERE name BETWEEN \"a\" AND \"b\""));
+    }
 }

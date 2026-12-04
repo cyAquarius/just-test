@@ -69,8 +69,8 @@ public @interface JustTestProject {
 
     /**
      * MyBatis Mapper 扫描包。非空且 classpath 存在 mybatis-spring 时，
-     * 自动注册 MapperScan。已有工厂和 MyBatis 自动配置优先，
-     * 无自动配置时补注册绑定 JustTest DataSource 的工厂和模板。
+     * 自动注册 MapperScan。已有工厂优先。MyBatis 自动配置已经注册时由它创建工厂；
+     * 未注册（包括 {@code excludeAutoConfiguration}）时，补注册绑定 JustTest DataSource 的工厂和模板。
      * 未声明时不会猜测扫描根；声明了但缺少 mybatis-spring 时 fail-fast。
      */
     String[] mapperPackages() default {};

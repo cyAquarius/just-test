@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptStatementFailedException;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
@@ -91,13 +92,49 @@ public class SchemaInitializer {
     }
 
     private static List<SchemaStatement> getCachedSchema(String... schemaLocations) {
-        SchemaCacheKey cacheKey = new SchemaCacheKey(schemaLocations);
+        SchemaCacheKey cacheKey = schemaCacheKey(schemaLocations);
         List<SchemaStatement> cached = CLEANED_SCHEMA_CACHE.get(cacheKey);
         if (cached != null) {
             log.debug("[JustTest] Using cached cleaned schema for {}", cacheKey.locations);
             return cached;
         }
         return CLEANED_SCHEMA_CACHE.computeIfAbsent(cacheKey, SchemaInitializer::loadAndCleanSchema);
+    }
+
+    /**
+     * 缓存 key 带上本次解析到的资源 URL。同一路径在不同 ClassLoader 下可以指向不同文件；
+     * 相同 URL 仍然命中。key 只保存 URL 字符串，不持有 ClassLoader。
+     */
+    private static SchemaCacheKey schemaCacheKey(String... schemaLocations) {
+        if (schemaLocations == null) {
+            throw new IllegalArgumentException("schemaLocations must not be null");
+        }
+        try {
+            PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+            List<String> resourceUrls = new ArrayList<>();
+            for (String location : schemaLocations) {
+                Resource[] resources = resolver.getResources(location);
+                if (resources.length == 0) {
+                    throw new IllegalArgumentException("Schema resource not found: " + location);
+                }
+                for (Resource resource : resources) {
+                    resourceUrls.add(resourceUrl(resource));
+                }
+            }
+            return new SchemaCacheKey(schemaLocations, resourceUrls);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("[JustTest] Failed to read and clean schema resources", e);
+        } catch (IOException e) {
+            throw new IllegalStateException("[JustTest] Failed to read and clean schema resources", e);
+        }
+    }
+
+    private static String resourceUrl(Resource resource) {
+        try {
+            return resource.getURL().toExternalForm();
+        } catch (IOException e) {
+            return resource.getDescription();
+        }
     }
 
     private static List<SchemaStatement> loadAndCleanSchema(SchemaCacheKey cacheKey) {
@@ -467,13 +504,11 @@ public class SchemaInitializer {
 
     private static final class SchemaCacheKey {
         private final List<String> locations;
+        private final List<String> resourceUrls;
 
-        private SchemaCacheKey(String... schemaLocations) {
-            if (schemaLocations == null) {
-                throw new IllegalArgumentException("schemaLocations must not be null");
-            }
-            this.locations = Collections.unmodifiableList(
-                    Arrays.asList(schemaLocations.clone()));
+        private SchemaCacheKey(String[] schemaLocations, List<String> resourceUrls) {
+            this.locations = Collections.unmodifiableList(Arrays.asList(schemaLocations.clone()));
+            this.resourceUrls = Collections.unmodifiableList(new ArrayList<String>(resourceUrls));
         }
 
         @Override
@@ -485,12 +520,14 @@ public class SchemaInitializer {
                 return false;
             }
             SchemaCacheKey that = (SchemaCacheKey) other;
-            return locations.equals(that.locations);
+            return locations.equals(that.locations) && resourceUrls.equals(that.resourceUrls);
         }
 
         @Override
         public int hashCode() {
-            return locations.hashCode();
+            int result = locations.hashCode();
+            result = 31 * result + resourceUrls.hashCode();
+            return result;
         }
     }
 }

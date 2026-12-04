@@ -59,11 +59,8 @@ final class JustTestProjectMyBatisSupport implements BeanDefinitionRegistryPostP
 
     @Override
     public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) {
-        if (ClassUtils.isPresent("org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration", classLoader)
-                || ClassUtils.isPresent("com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration",
-                        classLoader)) {
-            return;
-        }
+        // 看 registry 里是否已经有工厂，而不是看自动配置类在不在 classpath 上。
+        // excludeAutoConfiguration 之后类仍在，但 Bean 不会注册，这时仍要补工厂。
         String[] factoryNames = existingBeanNames(registry, SQL_SESSION_FACTORY_BEAN_NAME, SQL_SESSION_FACTORY);
         if (factoryNames.length == 0) {
             RootBeanDefinition factory = new RootBeanDefinition();

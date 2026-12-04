@@ -117,6 +117,24 @@ class DataSetLoaderTest {
     }
 
     @Test
+    void rejectsYamlKeysThatCollideAfterNormalization() {
+        Map<Object, Object> raw = new LinkedHashMap<Object, Object>();
+        raw.put(Integer.valueOf(1), "int-key");
+        raw.put("1", "string-key");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> DataSetLoader.normalizeYamlKeys(raw));
+
+        assertTrue(error.getMessage().toLowerCase().contains("duplicate"), error.getMessage());
+        assertTrue(error.getMessage().contains("'1'"), error.getMessage());
+
+        RuntimeException parsed = assertThrows(RuntimeException.class, () -> DataSetLoader.parseYamlRaw(
+                "com/just/test/internal/loader/normalized-duplicate-key", "expect.yaml"));
+        assertTrue(parsed.getMessage().toLowerCase().contains("duplicate"), parsed.getMessage());
+        assertTrue(parsed.getMessage().contains("normalized-duplicate-key/expect.yaml"), parsed.getMessage());
+    }
+
+    @Test
     void rejectsUnsafeColumnNames() {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id;drop", 1);

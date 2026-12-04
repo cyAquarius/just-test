@@ -306,6 +306,10 @@ public class DataSetLoader {
             Map<String, Object> result = new LinkedHashMap<>();
             for (Map.Entry<Object, Object> entry : raw.entrySet()) {
                 String key = toStringKey(entry.getKey());
+                if (result.containsKey(key)) {
+                    throw new IllegalArgumentException(
+                            "[JustTest] Duplicate YAML key after normalization: '" + key + "'");
+                }
                 result.put(key, normalizeYamlKeys(entry.getValue()));
             }
             return result;

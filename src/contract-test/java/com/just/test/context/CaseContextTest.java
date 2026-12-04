@@ -93,6 +93,31 @@ class CaseContextTest {
         assertEquals(Arrays.asList(101, -102), context.getList("ids", Integer.class));
     }
 
+    @Test
+    void getMapReturnsMapOrEmptyAndRejectsOtherTypes() {
+        Map<String, Object> nested = new LinkedHashMap<>();
+        nested.put("expenseTypeId", 1);
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("obj", "not-a-map");
+        params.put("list", Arrays.asList(1, 2));
+        params.put("matchRequest", nested);
+        params.put("absentValue", null);
+        CaseContext context = new CaseContext("map-case", "com/example/map-case", params);
+
+        assertEquals(nested, context.getMap("matchRequest"));
+        assertTrue(context.getMap("missing").isEmpty());
+        assertTrue(context.getMap("absentValue").isEmpty());
+        assertEquals(Collections.singletonList("not-a-map"), context.getList("obj", String.class));
+        assertEquals(Arrays.asList(1, 2), context.getList("list", Integer.class));
+
+        IllegalArgumentException scalar = assertThrows(IllegalArgumentException.class,
+                () -> context.getMap("obj"));
+        assertMapType(scalar, "obj");
+        IllegalArgumentException list = assertThrows(IllegalArgumentException.class,
+                () -> context.getMap("list"));
+        assertMapType(list, "list");
+    }
+
     private static void assertConversion(IllegalArgumentException error, String key, String type) {
         String message = error.getMessage();
         assertTrue(message.contains("'" + key + "'"), message);
@@ -100,5 +125,13 @@ class CaseContextTest {
         assertTrue(message.contains("overflow-case"), message);
         assertTrue(message.contains("com/example/overflow-case"), message);
         assertTrue(error.getCause() != null, message);
+    }
+
+    private static void assertMapType(IllegalArgumentException error, String key) {
+        String message = error.getMessage();
+        assertTrue(message.contains("'" + key + "'"), message);
+        assertTrue(message.contains("map-case"), message);
+        assertTrue(message.contains("com/example/map-case"), message);
+        assertTrue(message.contains("Map"), message);
     }
 }

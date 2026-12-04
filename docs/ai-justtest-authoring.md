@@ -50,7 +50,7 @@ public class JustTestApplication {
 
 - 放入独立测试包。所有 `@JustTest` 类放在该包或其子包。
 - 框架拥有默认扫描 denylist，**不**排除 `FeignAutoConfiguration` / `FeignContext`。
-- 可选 MyBatis 装配仍由 `mapperPackages` 声明。声明后若 classpath 上有 MyBatis / MyBatis-Plus 自动配置，`mybatis.*` 等属性会生效；应用自己的 `SqlSessionFactory` 优先。
+- 可选 MyBatis 装配仍由 `mapperPackages` 声明。自动配置已经注册时，`mybatis.*` 等属性会生效；应用自己的 `SqlSessionFactory` 优先。自动配置被排除且没有工厂时，JustTest 补工厂和模板。
 - `basePackages` 下其他 `@JustTestProject` 启动类与普通 `@SpringBootConfiguration` 一样会被排除。
 - `basePackages` 下的 `@TestConfiguration` / `@TestComponent` 不会被组件扫描进来。显式 `@Import`、`@ContextConfiguration` 和测试类里嵌套的测试配置仍然生效。
 - 项目只声明 `basePackages`、差异过滤器、需要兼容的数据源 / 事务别名，以及是否打开 `autoMockFeignClients`。

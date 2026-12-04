@@ -83,6 +83,22 @@ class H2CompatibilityTest {
                     SqlTextRewriter.rewriteDoubleQuotedLiterals(
                             "SELECT CONCAT(\"a\",\"b\")"),
                     String.class));
+            assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject(
+                    SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                            "SELECT CASE WHEN 'abcX' LIKE \"abc%\" THEN 1 ELSE 0 END"),
+                    Integer.class));
+            assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject(
+                    SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                            "SELECT CASE WHEN 'zzz' NOT LIKE \"abc%\" THEN 1 ELSE 0 END"),
+                    Integer.class));
+            assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject(
+                    SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                            "SELECT CASE WHEN 'a' IN (\"a\",\"b\") THEN 1 ELSE 0 END"),
+                    Integer.class));
+            assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject(
+                    SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                            "SELECT CASE WHEN 'abc' REGEXP \"^a\" THEN 1 ELSE 0 END"),
+                    Integer.class));
         } finally {
             CaseExecutionContext.clear();
             dataSource.destroy();
