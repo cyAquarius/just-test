@@ -358,6 +358,32 @@ class ResultVerifierTest {
                 failure.contains("[result.optional]: missing field")), missing.toString());
     }
 
+    @Test
+    void jsonFlagMatchesPojoElementsInsideListAndMap() {
+        String path = "com/just/test/verifier/result/json-pojo-collections";
+        Map<String, Payload> pojoMap = new LinkedHashMap<>();
+        pojoMap.put("item", new Payload(1, "x"));
+        Map<String, Object> bag = new LinkedHashMap<>();
+        bag.put("a", 1.0d);
+        bag.put("b", "x");
+        bag.put("n", null);
+
+        Map<String, Object> actual = new LinkedHashMap<>();
+        actual.put("pojoList", Arrays.asList(new Payload(1, "x")));
+        actual.put("pojoMap", pojoMap);
+        actual.put("items", Arrays.asList(1, "x", true));
+        actual.put("bag", bag);
+        actual.put("pojoNullList", Arrays.asList(new NullableBean(null, "value")));
+
+        List<String> matched = ResultVerifier.verify(actual, path);
+        assertTrue(matched.isEmpty(), matched.toString());
+
+        actual.put("pojoList", Arrays.asList(new Payload(1, "y")));
+        List<String> mismatch = ResultVerifier.verify(actual, path);
+        assertTrue(mismatch.stream().anyMatch(failure ->
+                failure.contains("[result.pojoList]") && failure.contains("[J]")), mismatch.toString());
+    }
+
     private static Map<String, Object> item(int id, String name) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", id);
@@ -402,6 +428,25 @@ class ResultVerifierTest {
 
         public String getPresent() {
             return present;
+        }
+    }
+
+    /** [J] 对 List / Map 里的普通对象走 getter 序列化，和顶层 POJO 同一套字段名。 */
+    private static final class Payload {
+        private final int a;
+        private final String b;
+
+        private Payload(int a, String b) {
+            this.a = a;
+            this.b = b;
+        }
+
+        public int getA() {
+            return a;
+        }
+
+        public String getB() {
+            return b;
         }
     }
 }

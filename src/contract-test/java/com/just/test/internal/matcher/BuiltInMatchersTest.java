@@ -140,6 +140,22 @@ class BuiltInMatchersTest {
         assertTrue(BuiltInMatchers.jsonMatcher("[\"x,y\",1]").matches(Arrays.asList("x,y", 1)));
         assertTrue(BuiltInMatchers.jsonMatcher("[\"x,y\"]").matches(JSON.parseArray("[\"x,y\"]")));
 
+        JsonPayload nested = new JsonPayload();
+        nested.setA("x,y");
+        Map<String, Object> pojoMap = new LinkedHashMap<>();
+        pojoMap.put("item", nested);
+        assertTrue(BuiltInMatchers.jsonMatcher("[{\"a\":\"x,y\"}]").matches(Arrays.asList(nested)));
+        assertTrue(BuiltInMatchers.jsonMatcher("{\"item\":{\"a\":\"x,y\"}}").matches(pojoMap));
+        assertFalse(BuiltInMatchers.jsonMatcher("[{\"a\":\"other\"}]").matches(Arrays.asList(nested)));
+
+        Map<Object, Object> nullKey = new LinkedHashMap<>();
+        nullKey.put(null, "x");
+        nullKey.put("a", 1);
+        assertFalse(BuiltInMatchers.jsonMatcher("{\"null\":\"x\",\"a\":1}").matches(nullKey));
+        Map<Integer, String> intKey = new LinkedHashMap<>();
+        intKey.put(1, "a");
+        assertFalse(BuiltInMatchers.jsonMatcher("{\"1\":\"a\"}").matches(intKey));
+
         assertFalse(BuiltInMatchers.jsonMatcher(expected).matches(
                 "{\"a\":\"no\"}".getBytes(StandardCharsets.UTF_8)));
         IllegalArgumentException binary = assertThrows(IllegalArgumentException.class,
