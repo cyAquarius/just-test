@@ -14,15 +14,15 @@
 
 ## 坐标
 
-Maven Central 的 group 为 `io.github.cyaquarius`。当前已发布版本为 `1.2.14`。
+Maven Central 的 group 为 `io.github.cyaquarius`。当前已发布版本为 `1.2.15`。
 
 | | Boot 2 | Boot 3 |
 | --- | --- | --- |
 | `artifactId` | `just-test-boot2` | `just-test-boot3` |
 | Java / Spring Boot | 8 / 2.7.18 | 17 / 3.5.16 |
 | Java 包名 | `com.just.test` | `com.just.test` |
-| 已发布版本 | `1.2.14` | `1.2.14` |
-| 待发布 / 本地安装 | `1.2.15` | `1.2.15` |
+| 已发布版本 | `1.2.15` | `1.2.15` |
+| 本地安装 | `1.2.15` | `1.2.15` |
 
 Java 8 / Boot 2：
 
@@ -30,7 +30,7 @@ Java 8 / Boot 2：
 <dependency>
     <groupId>io.github.cyaquarius</groupId>
     <artifactId>just-test-boot2</artifactId>
-    <version>1.2.14</version>
+    <version>1.2.15</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -40,7 +40,7 @@ Java 8 / Boot 2：
 - Central **只发布** `just-test-boot2` 与 `just-test-boot3`。
 - 公司私服已代理 Central 时，只需上面的依赖声明。
 - 环境访问不了 Central 时，可代理 Central，或把 boot2 / boot3 制品上传到私服 release 仓库，并保持 group 为 `io.github.cyaquarius`。
-- 基于本仓库开发仍用本地 `mvn install`，装到的是待发布的 `1.2.15`。版本记录见[变更记录](#changelog)。依赖基线见[兼容性](#compatibility)。
+- 基于本仓库开发仍用本地 `mvn install`，装到的是 `1.2.15`，与当前 Maven Central 已发布版本相同。版本记录见[变更记录](#changelog)。依赖基线见[兼容性](#compatibility)。
 
 <a id="capabilities"></a>
 
@@ -719,32 +719,32 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 ## 变更记录
 
-当前 Maven Central 发布版本是 `1.2.14`。上面的规则对应该版本，以及变更记录里待发布的 1.2.15。
+当前 Maven Central 发布版本是 `1.2.15`。上面的规则对应该版本。
 
-- **1.2.15**（待发布）— `response.yaml` 的 `[C]` 只写在作为 List 直接元素的对象上。根对象或嵌套对象上的 `[C]` 会立即失败。测试方法抛出的断言失败不会被 `expect_exception.yaml` 匹配。业务异常校验失败时保留原始异常。[Issue #166](https://github.com/cyAquarius/just-test/issues/166)。
-- **1.2.15**（待发布）— `@JustTestProject` 的组件扫描不再纳入 `basePackages` 下的测试专用配置，与 Boot 应用一致。显式导入和嵌套的测试配置仍然生效。[Issue #167](https://github.com/cyAquarius/just-test/issues/167)。
-- **1.2.15**（待发布）— 发布模块的 `url` 与 `scm` 保持仓库根地址。暂存 POM 的 `url` 或 `scm` 若指向模块目录，发布检查会失败。[Issue #168](https://github.com/cyAquarius/just-test/issues/168)。
-- **1.2.15**（待发布）— 文档写明关闭 schema 克隆要用 JVM 系统属性 `-Djusttest.schema.clone=false`。[Issue #169](https://github.com/cyAquarius/just-test/issues/169)。
-- **1.2.15**（待发布）— `response.yaml` 的嵌套 List 按列表比较，内层 List 的直接元素可以使用 `[C]`。`[J]` 接受 JSON 文本、UTF-8 字节、Clob，以及 Map / List 和普通对象。[Issue #171](https://github.com/cyAquarius/just-test/issues/171)。
-- **1.2.15**（待发布）— 应用自己声明的 MyBatis 工厂和自动配置创建的工厂都会改写 `IF(...)` 与 `DATE_FORMAT(...)`。[Issue #172](https://github.com/cyAquarius/just-test/issues/172)。
-- **1.2.15**（待发布）— `response.yaml` 里期望为 null 的字段必须存在。字段缺失会失败；`[N]` 仍然跳过该字段。存在且为 null 时通过。[Issue #173](https://github.com/cyAquarius/just-test/issues/173)。
-- **1.2.15**（待发布）— 组件扫描排除了线程级 mock，或使用了无法可靠复现的自定义过滤器时，`@JustMock` 留在 Context 缓存 key 里。[Issue #174](https://github.com/cyAquarius/just-test/issues/174)。
-- **1.2.15**（待发布）— 内置异常、返回值和数据库校验的配置错误仍是主失败，并保留用例里的原始异常。[Issue #175](https://github.com/cyAquarius/just-test/issues/175)。
-- **1.2.15**（待发布）— 返回对象上值为 null 的字段在结果比较时仍然存在，列表元素上的 null 字段也一样。`[J]` 的实际值是对象时会保留该 null。Map 缺键仍然报 `missing field`。[Issue #177](https://github.com/cyAquarius/just-test/issues/177)。
-- **1.2.15**（待发布）— `[J]` 把 List 或 Map 里的对象按 JSON 比较，因此 DTO 的 List 或 Map 与顶层对象按同一结构匹配。已经是 JSON 值的 List 或 Map 仍然匹配。[Issue #179](https://github.com/cyAquarius/just-test/issues/179)。
-- **1.2.15**（待发布）— `CaseContext.getMap` 在值存在且不是 Map 时抛出异常。key 缺失或值为 null 时仍返回空 Map。[Issue #182](https://github.com/cyAquarius/just-test/issues/182)。
-- **1.2.15**（待发布）— MyBatis 自动配置在 classpath 上但未注册时（包括 `excludeAutoConfiguration`），`mapperPackages` 会补 `SqlSessionFactory`。已有工厂仍然优先。[Issue #183](https://github.com/cyAquarius/just-test/issues/183)。
-- **1.2.15**（待发布）— 组合出来的 `@JustTest` 不再被当成第二个 `@BootstrapWith`。测试类上直接声明的 `@BootstrapWith`，或组合注解带来不同 bootstrapper，仍然失败。[Issue #184](https://github.com/cyAquarius/just-test/issues/184)。
-- **1.2.15**（待发布）— 双引号字面量也改写 `LIKE`、`NOT LIKE`、`REGEXP`、`RLIKE` 及其 `NOT` 形式，以及 `IN` / `NOT IN` 列表。双引号标识符和 `BETWEEN` 保持不变。[Issue #185](https://github.com/cyAquarius/just-test/issues/185)。
-- **1.2.15**（待发布）— 清理后的 DDL 缓存 key 带上解析到的资源 URL，因此两个 ClassLoader 可以用同一路径加载不同内容。相同 URL 仍然命中。[Issue #186](https://github.com/cyAquarius/just-test/issues/186)。
-- **1.2.15**（待发布）— JDK toolchain 发布门禁矩阵只解析一次 Maven home，并只编译一次检查器，默认构建不会为每一行再启动一个 Maven JVM。[Issue #187](https://github.com/cyAquarius/just-test/issues/187)。
-- **1.2.15**（待发布）— 归一化后冲突的 YAML key 会失败。空的 `expect.yaml` 行，或没有 `[C]` / `[CN]` 且没有可断言字段的行，会立即失败。断言没有行仍使用 `[CN]`。[Issue #188](https://github.com/cyAquarius/just-test/issues/188)。
-- **1.2.15**（待发布）— `[J]` 在实际值的 Map、List 或对象含有循环引用时抛出明确错误。没有环、只是被共享的子结构仍按原来的方式比较。[Issue #190](https://github.com/cyAquarius/just-test/issues/190)。
-- **1.2.15**（待发布）— `CaseContext` 的参数转换错误不会被 `expect_exception.yaml` 当成预期业务异常。转换失败仍是 `IllegalArgumentException`，用例直接失败。
-- **1.2.15**（待发布）— `response.yaml` 写 `null` 或 `~` 时断言返回值为 null。文件缺失仍跳过返回值校验。空文件或只有注释是配置错误。
-- **1.2.15**（待发布）— `autoMockFeignClients` 只替换目标 Feign 接口本身。普通子接口，或占用默认名的其他 Bean，不会被摘掉；名字冲突时启动失败。
-- **1.2.15**（待发布）— `expect_exception.yaml` 只能有一个 message 条件。`[J]` 的 YAML List / Map 按 JSON 结构比较，不再使用集合的 `toString()`。成环的 YAML 别名会带上资源路径失败。期望为 null 且实际值成环时，`[J]` 报告循环引用。
-- **1.2.15**（待发布）— `@JustTestProject` 上带 `@Qualifier` 的 `@JustMock` 留在 Context 缓存 key 里。`afterExecute` 与 assumption 冲突时，断言失败优先于中止。`IN` / `NOT IN` 子查询中的双引号列名保持不变。
+- **1.2.15** — `response.yaml` 的 `[C]` 只写在作为 List 直接元素的对象上。根对象或嵌套对象上的 `[C]` 会立即失败。测试方法抛出的断言失败不会被 `expect_exception.yaml` 匹配。业务异常校验失败时保留原始异常。[Issue #166](https://github.com/cyAquarius/just-test/issues/166)。
+- **1.2.15** — `@JustTestProject` 的组件扫描不再纳入 `basePackages` 下的测试专用配置，与 Boot 应用一致。显式导入和嵌套的测试配置仍然生效。[Issue #167](https://github.com/cyAquarius/just-test/issues/167)。
+- **1.2.15** — 发布模块的 `url` 与 `scm` 保持仓库根地址。暂存 POM 的 `url` 或 `scm` 若指向模块目录，发布检查会失败。[Issue #168](https://github.com/cyAquarius/just-test/issues/168)。
+- **1.2.15** — 文档写明关闭 schema 克隆要用 JVM 系统属性 `-Djusttest.schema.clone=false`。[Issue #169](https://github.com/cyAquarius/just-test/issues/169)。
+- **1.2.15** — `response.yaml` 的嵌套 List 按列表比较，内层 List 的直接元素可以使用 `[C]`。`[J]` 接受 JSON 文本、UTF-8 字节、Clob，以及 Map / List 和普通对象。[Issue #171](https://github.com/cyAquarius/just-test/issues/171)。
+- **1.2.15** — 应用自己声明的 MyBatis 工厂和自动配置创建的工厂都会改写 `IF(...)` 与 `DATE_FORMAT(...)`。[Issue #172](https://github.com/cyAquarius/just-test/issues/172)。
+- **1.2.15** — `response.yaml` 里期望为 null 的字段必须存在。字段缺失会失败；`[N]` 仍然跳过该字段。存在且为 null 时通过。[Issue #173](https://github.com/cyAquarius/just-test/issues/173)。
+- **1.2.15** — 组件扫描排除了线程级 mock，或使用了无法可靠复现的自定义过滤器时，`@JustMock` 留在 Context 缓存 key 里。[Issue #174](https://github.com/cyAquarius/just-test/issues/174)。
+- **1.2.15** — 内置异常、返回值和数据库校验的配置错误仍是主失败，并保留用例里的原始异常。[Issue #175](https://github.com/cyAquarius/just-test/issues/175)。
+- **1.2.15** — 返回对象上值为 null 的字段在结果比较时仍然存在，列表元素上的 null 字段也一样。`[J]` 的实际值是对象时会保留该 null。Map 缺键仍然报 `missing field`。[Issue #177](https://github.com/cyAquarius/just-test/issues/177)。
+- **1.2.15** — `[J]` 把 List 或 Map 里的对象按 JSON 比较，因此 DTO 的 List 或 Map 与顶层对象按同一结构匹配。已经是 JSON 值的 List 或 Map 仍然匹配。[Issue #179](https://github.com/cyAquarius/just-test/issues/179)。
+- **1.2.15** — `CaseContext.getMap` 在值存在且不是 Map 时抛出异常。key 缺失或值为 null 时仍返回空 Map。[Issue #182](https://github.com/cyAquarius/just-test/issues/182)。
+- **1.2.15** — MyBatis 自动配置在 classpath 上但未注册时（包括 `excludeAutoConfiguration`），`mapperPackages` 会补 `SqlSessionFactory`。已有工厂仍然优先。[Issue #183](https://github.com/cyAquarius/just-test/issues/183)。
+- **1.2.15** — 组合出来的 `@JustTest` 不再被当成第二个 `@BootstrapWith`。测试类上直接声明的 `@BootstrapWith`，或组合注解带来不同 bootstrapper，仍然失败。[Issue #184](https://github.com/cyAquarius/just-test/issues/184)。
+- **1.2.15** — 双引号字面量也改写 `LIKE`、`NOT LIKE`、`REGEXP`、`RLIKE` 及其 `NOT` 形式，以及 `IN` / `NOT IN` 列表。双引号标识符和 `BETWEEN` 保持不变。[Issue #185](https://github.com/cyAquarius/just-test/issues/185)。
+- **1.2.15** — 清理后的 DDL 缓存 key 带上解析到的资源 URL，因此两个 ClassLoader 可以用同一路径加载不同内容。相同 URL 仍然命中。[Issue #186](https://github.com/cyAquarius/just-test/issues/186)。
+- **1.2.15** — JDK toolchain 发布门禁矩阵只解析一次 Maven home，并只编译一次检查器，默认构建不会为每一行再启动一个 Maven JVM。[Issue #187](https://github.com/cyAquarius/just-test/issues/187)。
+- **1.2.15** — 归一化后冲突的 YAML key 会失败。空的 `expect.yaml` 行，或没有 `[C]` / `[CN]` 且没有可断言字段的行，会立即失败。断言没有行仍使用 `[CN]`。[Issue #188](https://github.com/cyAquarius/just-test/issues/188)。
+- **1.2.15** — `[J]` 在实际值的 Map、List 或对象含有循环引用时抛出明确错误。没有环、只是被共享的子结构仍按原来的方式比较。[Issue #190](https://github.com/cyAquarius/just-test/issues/190)。
+- **1.2.15** — `CaseContext` 的参数转换错误不会被 `expect_exception.yaml` 当成预期业务异常。转换失败仍是 `IllegalArgumentException`，用例直接失败。
+- **1.2.15** — `response.yaml` 写 `null` 或 `~` 时断言返回值为 null。文件缺失仍跳过返回值校验。空文件或只有注释是配置错误。
+- **1.2.15** — `autoMockFeignClients` 只替换目标 Feign 接口本身。普通子接口，或占用默认名的其他 Bean，不会被摘掉；名字冲突时启动失败。
+- **1.2.15** — `expect_exception.yaml` 只能有一个 message 条件。`[J]` 的 YAML List / Map 按 JSON 结构比较，不再使用集合的 `toString()`。成环的 YAML 别名会带上资源路径失败。期望为 null 且实际值成环时，`[J]` 报告循环引用。
+- **1.2.15** — `@JustTestProject` 上带 `@Qualifier` 的 `@JustMock` 留在 Context 缓存 key 里。`afterExecute` 与 assumption 冲突时，断言失败优先于中止。`IN` / `NOT IN` 子查询中的双引号列名保持不变。
 
 - **1.2.14** — 线程级 spy 与真实 Bean 拦截不再把 Spring 初始化和销毁回调转给真实单例。ThreadScope 支持嵌套获取不同 Bean。 [Issue #156](https://github.com/cyAquarius/just-test/issues/156)。
 - **1.2.14** — 修复泛型 spy、命名及别名 mock 的 Context 缓存绑定。Bean 替换与包装保留工厂方法 qualifier。 [Issue #157](https://github.com/cyAquarius/just-test/issues/157)。
