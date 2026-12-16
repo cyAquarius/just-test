@@ -57,10 +57,6 @@ public class JustTestProjectDataSourceAliasPostProcessor implements BeanDefiniti
         // aliases are registered against the definition registry
     }
 
-    static void register(BeanDefinitionRegistry registry) {
-        register(registry, new String[0], new String[0]);
-    }
-
     static void register(BeanDefinitionRegistry registry,
                          String[] dataSourceAliases,
                          String[] transactionManagerAliases) {
