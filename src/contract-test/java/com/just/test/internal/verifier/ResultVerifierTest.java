@@ -290,6 +290,31 @@ class ResultVerifierTest {
     }
 
     @Test
+    void explicitTopLevelNullAssertsANullResultAndAMissingFileSkips() {
+        List<String> unexpected = ResultVerifier.verify("unexpected",
+                "com/just/test/verifier/result/top-null");
+        assertTrue(unexpected.stream().anyMatch(failure -> failure.contains("expected null")),
+                unexpected.toString());
+        assertTrue(ResultVerifier.verify(null, "com/just/test/verifier/result/top-null").isEmpty());
+
+        List<String> tilde = ResultVerifier.verify("unexpected",
+                "com/just/test/verifier/result/top-tilde");
+        assertTrue(tilde.stream().anyMatch(failure -> failure.contains("expected null")), tilde.toString());
+
+        assertTrue(ResultVerifier.verify("unexpected",
+                "com/just/test/verifier/result/top-absent").isEmpty());
+
+        IllegalArgumentException empty = assertThrows(IllegalArgumentException.class, () ->
+                ResultVerifier.verify(null, "com/just/test/verifier/result/top-empty"));
+        assertTrue(empty.getMessage().contains("present but empty"), empty.getMessage());
+        assertTrue(empty.getMessage().contains("top-empty/response.yaml"), empty.getMessage());
+
+        IllegalArgumentException comment = assertThrows(IllegalArgumentException.class, () ->
+                ResultVerifier.verify("unexpected", "com/just/test/verifier/result/top-comment"));
+        assertTrue(comment.getMessage().contains("present but empty"), comment.getMessage());
+    }
+
+    @Test
     void missingNullResponseFieldFailsAndPresentNullPasses() {
         Map<String, Object> presentOnly = new LinkedHashMap<>();
         presentOnly.put("present", "value");

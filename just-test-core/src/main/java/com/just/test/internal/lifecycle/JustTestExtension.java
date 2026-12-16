@@ -3,6 +3,7 @@ package com.just.test.internal.lifecycle;
 import com.just.test.annotation.BeforeCase;
 import com.just.test.context.CaseContext;
 import com.just.test.internal.context.CaseExecutionContext;
+import com.just.test.internal.context.CaseParameterException;
 import com.just.test.lifecycle.JustTestLifecycle;
 import com.just.test.internal.datasource.SchemaInitializer;
 import com.just.test.internal.datasource.JustTestRoutingDataSource;
@@ -150,11 +151,16 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
 
             TestAbortedException aborted = null;
             Error testError = null;
+            CaseParameterException parameterError = null;
             try {
                 // JUnit test-template 方法是 void；结果必须由测试调用 CaseContext#setResult。
                 invocation.proceed();
             } catch (TestAbortedException failure) {
                 aborted = failure;
+            } catch (CaseParameterException failure) {
+                // 参数读取/转换发生在业务调用之前。expect_exception 不能把它或它的 cause 当成预期异常。
+                parameterError = failure;
+                caseContext.setException(failure);
             } catch (Error failure) {
                 // AssertionError / AssertionFailedError / VirtualMachineError 是测试失败，
                 // 与 @BeforeCase 一样直接抛出，不进入 expect_exception 校验。
@@ -170,29 +176,16 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
             try {
                 lifecycle.afterExecute(caseContext);
             } catch (Throwable afterExecuteFailure) {
-                if (aborted != null) {
-                    if (aborted != afterExecuteFailure) {
-                        aborted.addSuppressed(afterExecuteFailure);
-                    }
-                    throw aborted;
-                }
-                if (testError != null) {
-                    if (testError != afterExecuteFailure) {
-                        afterExecuteFailure.addSuppressed(testError);
-                    }
-                    throw afterExecuteFailure;
-                }
-                if (caseContext.getException() != null
-                        && caseContext.getException() != afterExecuteFailure) {
-                    afterExecuteFailure.addSuppressed(caseContext.getException());
-                }
-                throw afterExecuteFailure;
+                throw preferReportedFailure(aborted, testError, parameterError, afterExecuteFailure);
             }
             if (aborted != null) {
                 throw aborted;
             }
             if (testError != null) {
                 throw testError;
+            }
+            if (parameterError != null) {
+                throw parameterError;
             }
             verifyCase();
         } catch (Throwable failure) {
@@ -267,6 +260,46 @@ public final class JustTestExtension implements BeforeEachCallback, AfterEachCal
             throw caseContext.getException();
         }
         log.debug("[JustTest] Verification passed for case: {}", caseContext.getCaseName());
+    }
+
+    /**
+     * 断言失败和参数转换错误优先于 assumption 中止。另一侧作为 suppressed 保留。
+     * 两边都是中止时仍报告中止。afterExecute 的其他失败仍是主失败，并跳过 YAML 验证。
+     */
+    private Throwable preferReportedFailure(TestAbortedException aborted,
+                                            Error testError,
+                                            CaseParameterException parameterError,
+                                            Throwable afterExecuteFailure) {
+        Throwable primaryTestFailure = testError != null ? testError : parameterError;
+        boolean afterAbort = afterExecuteFailure instanceof TestAbortedException;
+        if (primaryTestFailure != null && afterAbort) {
+            if (primaryTestFailure != afterExecuteFailure) {
+                primaryTestFailure.addSuppressed(afterExecuteFailure);
+            }
+            return primaryTestFailure;
+        }
+        if (aborted != null && !afterAbort) {
+            if (aborted != afterExecuteFailure) {
+                afterExecuteFailure.addSuppressed(aborted);
+            }
+            return afterExecuteFailure;
+        }
+        if (aborted != null) {
+            if (aborted != afterExecuteFailure) {
+                aborted.addSuppressed(afterExecuteFailure);
+            }
+            return aborted;
+        }
+        if (primaryTestFailure != null && primaryTestFailure != afterExecuteFailure) {
+            afterExecuteFailure.addSuppressed(primaryTestFailure);
+        }
+        Throwable caseException = caseContext.getException();
+        if (caseException != null
+                && caseException != afterExecuteFailure
+                && caseException != primaryTestFailure) {
+            afterExecuteFailure.addSuppressed(caseException);
+        }
+        return afterExecuteFailure;
     }
 
     private boolean verifyHook(BooleanSupplier hook) throws Throwable {

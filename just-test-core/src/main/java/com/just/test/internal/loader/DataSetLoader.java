@@ -13,15 +13,19 @@ import org.yaml.snakeyaml.nodes.Tag;
 import org.yaml.snakeyaml.representer.Representer;
 import org.yaml.snakeyaml.resolver.Resolver;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
 
@@ -299,30 +303,126 @@ public class DataSetLoader {
      * <p>SnakeYAML 会把 {@code [A]:} 解析为 flow sequence（key 类型为 {@code List}），
      * 需要还原为字符串 {@code "[A]"}，以匹配 JustTest Flag 体系。</p>
      */
-    @SuppressWarnings("unchecked")
     static Object normalizeYamlKeys(Object obj) {
+        return normalizeYamlKeys(obj, Collections.<Object>newSetFromMap(new IdentityHashMap<Object, Boolean>()));
+    }
+
+    /**
+     * 文件存在且内容是 YAML 的 null 文档（{@code null}、{@code ~}、{@code Null}）。
+     * 空文件和只含注释的文件不是显式 null。
+     */
+    public static boolean isExplicitNullDocument(String resourcePath) {
+        String text = readResourceText(resourcePath);
+        String body = stripYamlComments(text).trim();
+        if (body.startsWith("---")) {
+            body = body.substring(3).trim();
+        }
+        if (body.endsWith("...")) {
+            body = body.substring(0, body.length() - 3).trim();
+        }
+        return "~".equals(body) || "null".equalsIgnoreCase(body);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object normalizeYamlKeys(Object obj, Set<Object> path) {
         if (obj instanceof Map) {
-            Map<Object, Object> raw = (Map<Object, Object>) obj;
-            Map<String, Object> result = new LinkedHashMap<>();
-            for (Map.Entry<Object, Object> entry : raw.entrySet()) {
-                String key = toStringKey(entry.getKey());
-                if (result.containsKey(key)) {
-                    throw new IllegalArgumentException(
-                            "[JustTest] Duplicate YAML key after normalization: '" + key + "'");
-                }
-                result.put(key, normalizeYamlKeys(entry.getValue()));
+            if (!path.add(obj)) {
+                throw new IllegalArgumentException("[JustTest] Circular YAML alias");
             }
-            return result;
+            try {
+                Map<Object, Object> raw = (Map<Object, Object>) obj;
+                Map<String, Object> result = new LinkedHashMap<>();
+                for (Map.Entry<Object, Object> entry : raw.entrySet()) {
+                    String key = toStringKey(entry.getKey());
+                    if (result.containsKey(key)) {
+                        throw new IllegalArgumentException(
+                                "[JustTest] Duplicate YAML key after normalization: '" + key + "'");
+                    }
+                    result.put(key, normalizeYamlKeys(entry.getValue(), path));
+                }
+                return result;
+            } finally {
+                path.remove(obj);
+            }
         }
         if (obj instanceof List) {
-            List<Object> raw = (List<Object>) obj;
-            List<Object> result = new ArrayList<>(raw.size());
-            for (Object item : raw) {
-                result.add(normalizeYamlKeys(item));
+            if (!path.add(obj)) {
+                throw new IllegalArgumentException("[JustTest] Circular YAML alias");
             }
-            return result;
+            try {
+                List<Object> raw = (List<Object>) obj;
+                List<Object> result = new ArrayList<>(raw.size());
+                for (Object item : raw) {
+                    result.add(normalizeYamlKeys(item, path));
+                }
+                return result;
+            } finally {
+                path.remove(obj);
+            }
         }
         return obj;
+    }
+
+    private static String readResourceText(String resourcePath) {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        InputStream input = loader.getResourceAsStream(resourcePath);
+        if (input == null) {
+            return "";
+        }
+        try {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[4096];
+            int read;
+            while ((read = input.read(chunk)) >= 0) {
+                buffer.write(chunk, 0, read);
+            }
+            return new String(buffer.toByteArray(), StandardCharsets.UTF_8);
+        } catch (java.io.IOException ex) {
+            throw new IllegalArgumentException(
+                    "[JustTest] Failed to read YAML: " + resourcePath, ex);
+        } finally {
+            try {
+                input.close();
+            } catch (java.io.IOException ignored) {
+                // 读取已经完成，关闭失败不影响这次分类。
+            }
+        }
+    }
+
+    static String stripYamlComments(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        boolean quoted = false;
+        char quote = 0;
+        for (int index = 0; index < text.length(); index++) {
+            char current = text.charAt(index);
+            if (quoted) {
+                out.append(current);
+                if (current == quote && text.charAt(index - 1) != '\\') {
+                    quoted = false;
+                }
+                continue;
+            }
+            if (current == '"' || current == '\'') {
+                quoted = true;
+                quote = current;
+                out.append(current);
+                continue;
+            }
+            if (current == '#') {
+                while (index < text.length() && text.charAt(index) != '\n') {
+                    index++;
+                }
+                if (index < text.length()) {
+                    out.append('\n');
+                }
+                continue;
+            }
+            out.append(current);
+        }
+        return out.toString();
     }
 
     /**

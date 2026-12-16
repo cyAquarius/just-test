@@ -115,6 +115,23 @@ final class JustMockDefinition {
     String getExplicitBeanName() { return explicitBeanName; }
     String getDeclaringClassName() { return declaringClassName; }
     boolean hasQualifierAnnotations() { return !qualifierAnnotations.isEmpty(); }
+
+    /**
+     * 共享 Context 的回退绑定只能使用值与 Bean 名一致的 {@link Qualifier}。
+     * 对不上就不要按类型凑合，避免错误限定符绑到别的候选。
+     */
+    boolean qualifierSelects(String beanName) {
+        if (beanName == null || beanName.isEmpty()) {
+            return false;
+        }
+        for (Annotation annotation : qualifierAnnotations) {
+            if (annotation.annotationType() == Qualifier.class
+                    && beanName.equals(((Qualifier) annotation).value())) {
+                return true;
+            }
+        }
+        return false;
+    }
     boolean isCreateIfAbsent() { return createIfAbsent; }
     boolean isSpy() { return spy; }
 

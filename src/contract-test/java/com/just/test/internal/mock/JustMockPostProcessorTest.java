@@ -6,6 +6,7 @@ import com.just.test.annotation.ThreadScopedMock;
 import com.just.test.context.CaseContext;
 import com.just.test.internal.context.CaseExecutionContext;
 import com.just.test.demo.project.fixtures.feign.DemoFeignClient;
+import com.just.test.demo.project.fixtures.feign.DemoFeignClientExtension;
 import com.just.test.demo.project.fixtures.feign.DemoLocalClient;
 import com.just.test.demo.project.fixtures.feign.ExcludedFeignClient;
 import com.just.test.internal.project.JustTestProjectFeignAutoMock;
@@ -517,6 +518,55 @@ class JustMockPostProcessorTest {
         assertFalse(beanFactory.containsBeanDefinition("excludedFeignClient"));
         assertFalse(beanFactory.containsBeanDefinition("scopedTarget.demoLocalClient"));
         assertEquals(DemoLocalClient.class, beanFactory.getType("demoLocalClient"));
+    }
+
+    @Test
+    void autoMockLeavesAFeignSubInterfaceAndCreatesTheAnnotatedInterface() {
+        DefaultListableBeanFactory beanFactory = beanFactory();
+        beanFactory.registerBeanDefinition("demoFeignClientExtension",
+                BeanDefinitionBuilder.genericBeanDefinition(DemoFeignClientExtension.class).getBeanDefinition());
+        JustTestProjectFeignAutoMock.register(beanFactory,
+                new String[] {"com.just.test.demo.project.fixtures.feign"}, new Class<?>[0]);
+
+        new JustMockPostProcessor(Collections.emptySet()).postProcessBeanFactory(beanFactory);
+
+        assertEquals(DemoFeignClientExtension.class, beanFactory.getType("demoFeignClientExtension"));
+        assertFalse(beanFactory.containsBeanDefinition("scopedTarget.demoFeignClientExtension"));
+        assertTrue(beanFactory.containsBeanDefinition("scopedTarget.demoFeignClient"));
+        assertEquals(DemoFeignClient.class, beanFactory.getType("scopedTarget.demoFeignClient"));
+    }
+
+    @Test
+    void autoMockRefusesToReplaceADifferentBeanThatUsesTheDefaultName() {
+        DefaultListableBeanFactory beanFactory = beanFactory();
+        beanFactory.registerBeanDefinition("demoFeignClient",
+                BeanDefinitionBuilder.genericBeanDefinition(DemoLocalClient.class).getBeanDefinition());
+        JustTestProjectFeignAutoMock.register(beanFactory,
+                new String[] {"com.just.test.demo.project.fixtures.feign"}, new Class<?>[0]);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> new JustMockPostProcessor(Collections.emptySet()).postProcessBeanFactory(beanFactory));
+
+        assertTrue(failure.getMessage().contains("demoFeignClient"), failure.getMessage());
+        assertTrue(failure.getMessage().contains(DemoLocalClient.class.getName()), failure.getMessage());
+        assertEquals(DemoLocalClient.class, beanFactory.getType("demoFeignClient"));
+        assertFalse(beanFactory.containsBeanDefinition("scopedTarget.demoFeignClient"));
+    }
+
+    @Test
+    void autoMockRefusesToReplaceASubInterfaceThatUsesTheDefaultName() {
+        DefaultListableBeanFactory beanFactory = beanFactory();
+        beanFactory.registerBeanDefinition("demoFeignClient",
+                BeanDefinitionBuilder.genericBeanDefinition(DemoFeignClientExtension.class).getBeanDefinition());
+        JustTestProjectFeignAutoMock.register(beanFactory,
+                new String[] {"com.just.test.demo.project.fixtures.feign"}, new Class<?>[0]);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> new JustMockPostProcessor(Collections.emptySet()).postProcessBeanFactory(beanFactory));
+
+        assertTrue(failure.getMessage().contains("demoFeignClient"), failure.getMessage());
+        assertEquals(DemoFeignClientExtension.class, beanFactory.getType("demoFeignClient"));
+        assertFalse(beanFactory.containsBeanDefinition("scopedTarget.demoFeignClient"));
     }
 
     @Test

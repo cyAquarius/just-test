@@ -15,6 +15,7 @@ import java.time.format.DateTimeFormatter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -183,6 +184,32 @@ class BuiltInMatchersTest {
         value.add("x");
         value.add(value);
         assertCircularReference(() -> BuiltInMatchers.jsonMatcher("[]").matches(value));
+    }
+
+    @Test
+    void jsonFlagPreservesYamlCollectionTypes() {
+        List<String> one = Collections.singletonList("1");
+        assertEquals("", BuiltInMatchers.assertMatcherFlag("J", one, "[\"1\"]", "items"));
+        assertFalse(BuiltInMatchers.assertMatcherFlag("J", one, "[1]", "items").isEmpty());
+        assertEquals("", BuiltInMatchers.assertMatcherFlag("J", one, one, "items"));
+
+        List<String> comma = Collections.singletonList("1,2");
+        assertEquals("", BuiltInMatchers.assertMatcherFlag("J", comma, "[\"1,2\"]", "items"));
+        assertFalse(BuiltInMatchers.assertMatcherFlag("J", comma, "[1,2]", "items").isEmpty());
+
+        Map<String, Object> map = new LinkedHashMap<String, Object>();
+        map.put("a", Integer.valueOf(1));
+        assertEquals("", BuiltInMatchers.assertMatcherFlag("J", map, "{\"a\":1}", "payload"));
+    }
+
+    @Test
+    void jsonFlagRejectsCircularActualWhenExpectedIsNull() {
+        Map<String, Object> map = new LinkedHashMap<String, Object>();
+        List<Object> list = new ArrayList<Object>();
+        map.put("items", list);
+        list.add(map);
+        assertCircularReference(() -> BuiltInMatchers.assertMatcherFlag("J", null, map, "payload"));
+        assertCircularReference(() -> BuiltInMatchers.assertMatcherFlag("J", null, list, "payload"));
     }
 
     @Test
