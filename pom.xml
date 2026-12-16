@@ -61,12 +61,12 @@
         <mybatis.autoconfigure.fixture.boot4.version>4.1.0</mybatis.autoconfigure.fixture.boot4.version>
         <spring.framework5.version>5.3.31</spring.framework5.version>
         <junit.core.version>5.9.3</junit.core.version>
-        <junit.boot2.version>5.14.4</junit.boot2.version>
+        <junit.boot2.version>5.14.5</junit.boot2.version>
         <mockito.boot2.version>4.11.0</mockito.boot2.version>
-        <mybatis.version>3.5.19</mybatis.version>
+        <mybatis.version>3.5.20</mybatis.version>
         <mybatis.spring.boot2.version>2.1.2</mybatis.spring.boot2.version>
         <mybatis.spring.boot3.version>3.0.6</mybatis.spring.boot3.version>
-        <fastjson2.version>2.0.64</fastjson2.version>
+        <fastjson2.version>2.0.66</fastjson2.version>
         <snakeyaml.boot2.version>1.33</snakeyaml.boot2.version>
 
         <maven.compiler.plugin.version>3.15.0</maven.compiler.plugin.version>

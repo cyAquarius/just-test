@@ -614,19 +614,19 @@ sequenceDiagram
 | 最低 Java | 8 | 17 |
 | Spring Boot 默认构建基线 | 2.7.18 | 3.5.16 |
 | Spring Framework | 5.3.31 | 6.2.19 |
-| JUnit Jupiter | 5.14.4 | 5.12.2 |
+| JUnit Jupiter | 5.14.5 | 5.12.2 |
 | Mockito | 4.11.0 | 5.17.0 |
-| MyBatis / mybatis-spring | 3.5.19 / 2.1.2 | 3.5.19 / 3.0.6 |
+| MyBatis / mybatis-spring | 3.5.20 / 2.1.2 | 3.5.20 / 3.0.6 |
 | H2 | 2.1.214 | 2.3.232 |
 | SnakeYAML | 1.33 | 2.4 |
-| fastjson2 | 2.0.64 | 2.0.64 |
+| fastjson2 | 2.0.66 | 2.0.66 |
 | SLF4J | 1.7.36 | 2.0.18 |
 
 - `just-test-boot2` 保留 Boot 2 的最后一个正式版本 2.7.18，最低 Java 8。
-- `just-test-boot3` 的默认构建和 Boot 3 验证基线仍是 3.5.16，最低 Java 17。MyBatis 自动配置测试夹具仍是 `mybatis-spring-boot-autoconfigure` 3.0.4。
-- 同一坐标在 CI 上另用 Spring Boot 4.2.0 跑契约测试和消费烟测。4.2.0 是本仓库的 Boot 4 基线，也是当前 Maven Central 上的 Spring Boot 4 稳定版；不把 4.0、4.1、4.2 铺成矩阵。这次验证使用 Spring Framework 7.1.0、JUnit Jupiter 6.1.3、Mockito 5.24.0、H2 2.5.252、SnakeYAML 2.7、SLF4J 2.0.20。MyBatis / mybatis-spring 仍是 3.5.19 / 3.0.6，fastjson2 仍是 2.0.64。只有测试夹具换成 `mybatis-spring-boot-autoconfigure` 4.1.0，因为 3.0.4 调用了 Boot 4 已删除的 `PropertyMapper.alwaysApplyingWhenNonNull()`。这不替换 Boot 3 基线，也不新增坐标。
+- `just-test-boot3` 的默认构建和 Boot 3 验证基线仍是 3.5.16，最低 Java 17。MyBatis 自动配置测试夹具是 `mybatis-spring-boot-autoconfigure` 3.0.5。
+- 同一坐标在 CI 上另用 Spring Boot 4.2.0 跑契约测试和消费烟测。4.2.0 是本仓库的 Boot 4 基线，也是当前 Maven Central 上的 Spring Boot 4 稳定版；不把 4.0、4.1、4.2 铺成矩阵。这次验证使用 Spring Framework 7.1.0、JUnit Jupiter 6.1.3、Mockito 5.24.0、H2 2.5.252、SnakeYAML 2.7、SLF4J 2.0.20。MyBatis / mybatis-spring 仍是 3.5.20 / 3.0.6，fastjson2 仍是 2.0.66。只有测试夹具换成 `mybatis-spring-boot-autoconfigure` 4.1.0，因为 3.0.5 仍调用 Boot 4 已删除的 `PropertyMapper.alwaysApplyingWhenNonNull()`。这不替换 Boot 3 基线，也不新增坐标。
 - Boot 4 项目如果使用 MyBatis Spring Boot starter（`mybatis-spring-boot-starter`），使用 4.x。3.x 是给 Boot 3 的。
-- 除 MyBatis、mybatis-spring、fastjson2、Boot 2 的 Mockito / SnakeYAML、Boot 2 的 `junit-bom` 覆盖（JUnit Jupiter 5.14.4）和构建插件外，版本由对应 Spring Boot BOM 管理。
+- 除 MyBatis、mybatis-spring、fastjson2、Boot 2 的 Mockito / SnakeYAML、Boot 2 的 `junit-bom` 覆盖（JUnit Jupiter 5.14.5）和构建插件外，版本由对应 Spring Boot BOM 管理。
 - 构建使用 Maven Compiler Plugin 3.15.0 和 Surefire 3.5.6。
 - CI 使用 `actions/checkout@v7` 与 `actions/setup-java@v6`。
 - 上表是两个坐标各自默认构建和验证时的基线。Boot 4 数字是同一次 `just-test-boot3` 验证的 classpath，不是第三个坐标。
@@ -725,8 +725,9 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 当前 Maven Central 发布版本是 `1.2.15`。上面的规则对应该版本。
 
+- **1.2.15** — 发布之后的 main 改动，尚未单独发布：把各坐标线仍写死、且该线还能适配的依赖升到 Maven Central 上的最新稳定版。Boot 2 的 JUnit Jupiter 5.14.4 → 5.14.5（5.x 最新补丁，类文件仍是 Java 8）。MyBatis 3.5.19 → 3.5.20（类文件仍是 Java 8）。fastjson2 2.0.64 → 2.0.66（编译目标仍是 Java 8）。`just-test-boot3` 默认测试夹具 `mybatis-spring-boot-autoconfigure` 3.0.4 → 3.0.5。Boot 4 验证夹具仍是 4.1.0。没有新坐标，just-test 自身版本仍是 1.2.15。
 - **1.2.15** — 发布之后的 main 文档改动，尚未单独发布：Boot 4 项目如果使用 MyBatis Spring Boot starter（`mybatis-spring-boot-starter`），使用 4.x。3.x 是给 Boot 3 的。
-- **1.2.15** — 发布之后的 main 改动，尚未单独发布：`just-test-boot3` 这一个坐标覆盖 Spring Boot 3 与 Spring Boot 4。CI 在保留 Boot 3.5.16 和 MyBatis 测试夹具 3.0.4 的同时，用 Spring Boot 4.2.0 与夹具 `mybatis-spring-boot-autoconfigure` 4.1.0 验证契约测试和消费烟测。没有新的 Maven 坐标，产品代码也不按 Boot 4 做运行时分支。
+- **1.2.15** — 发布之后的 main 改动，尚未单独发布：`just-test-boot3` 这一个坐标覆盖 Spring Boot 3 与 Spring Boot 4。CI 在保留 Boot 3.5.16 和 MyBatis 测试夹具 3.0.5 的同时，用 Spring Boot 4.2.0 与夹具 `mybatis-spring-boot-autoconfigure` 4.1.0 验证契约测试和消费烟测。没有新的 Maven 坐标，产品代码也不按 Boot 4 做运行时分支。
 - **1.2.15** — `response.yaml` 的 `[C]` 只写在作为 List 直接元素的对象上。根对象或嵌套对象上的 `[C]` 会立即失败。测试方法抛出的断言失败不会被 `expect_exception.yaml` 匹配。业务异常校验失败时保留原始异常。[Issue #166](https://github.com/cyAquarius/just-test/issues/166)。
 - **1.2.15** — `@JustTestProject` 的组件扫描不再纳入 `basePackages` 下的测试专用配置，与 Boot 应用一致。显式导入和嵌套的测试配置仍然生效。[Issue #167](https://github.com/cyAquarius/just-test/issues/167)。
 - **1.2.15** — 发布模块的 `url` 与 `scm` 保持仓库根地址。暂存 POM 的 `url` 或 `scm` 若指向模块目录，发布检查会失败。[Issue #168](https://github.com/cyAquarius/just-test/issues/168)。

@@ -37,7 +37,7 @@ JAVA_HOME=/path/to/jdk8 PATH="$JAVA_HOME/bin:$PATH" \
   mvn --batch-mode --no-transfer-progress -f smoke-tests/boot2/pom.xml clean test
 ```
 
-Java 17 环境可验证 Boot 3 基线（3.5.16，MyBatis 测试夹具 3.0.4）：
+Java 17 环境可验证 Boot 3 基线（3.5.16，MyBatis 测试夹具 3.0.5）：
 
 ```bash
 JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
