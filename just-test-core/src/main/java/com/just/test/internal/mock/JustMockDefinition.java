@@ -113,7 +113,6 @@ final class JustMockDefinition {
     Class<?> getType() { return type; }
     String getFieldName() { return fieldName; }
     String getExplicitBeanName() { return explicitBeanName; }
-    String getDeclaringClassName() { return declaringClassName; }
     boolean hasQualifierAnnotations() { return !qualifierAnnotations.isEmpty(); }
 
     /**

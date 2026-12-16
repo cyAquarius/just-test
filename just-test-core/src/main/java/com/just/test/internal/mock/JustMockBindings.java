@@ -21,10 +21,6 @@ public class JustMockBindings {
     private final Map<String, List<String>> aliases = new LinkedHashMap<>();
     private final JustMockInterceptPlan interceptPlan;
 
-    JustMockBindings(Map<JustMockDefinition, String> beanNames) {
-        this(beanNames, JustMockInterceptPlan.none());
-    }
-
     JustMockBindings(Map<JustMockDefinition, String> beanNames, JustMockInterceptPlan interceptPlan) {
         this(beanNames, interceptPlan, null);
     }
