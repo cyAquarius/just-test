@@ -255,6 +255,18 @@ class SqlTextRewriterTest {
         assertEquals("WHERE id IN (SELECT \"id\" FROM t WHERE name = 'a')",
                 SqlTextRewriter.rewriteDoubleQuotedLiterals(
                         "WHERE id IN (SELECT \"id\" FROM t WHERE name = \"a\")"));
+        assertEquals("WHERE (a, b) IN (SELECT \"a\", \"b\" FROM sample)",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "WHERE (a, b) IN (SELECT \"a\", \"b\" FROM sample)"));
+        assertEquals("WHERE id NOT IN (SELECT \"a\", \"b\" FROM sample)",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "WHERE id NOT IN (SELECT \"a\", \"b\" FROM sample)"));
+        assertEquals("WHERE id IN (/* hint */ SELECT \"a\", \"b\" FROM t)",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "WHERE id IN (/* hint */ SELECT \"a\", \"b\" FROM t)"));
+        assertEquals("WHERE id IN ((SELECT \"a\", \"b\" FROM t WHERE id IN ('1', '2')))",
+                SqlTextRewriter.rewriteDoubleQuotedLiterals(
+                        "WHERE id IN ((SELECT \"a\", \"b\" FROM t WHERE id IN (\"1\", \"2\")))"));
         assertEquals("SELECT * FROM t WHERE name BETWEEN \"a\" AND \"b\"",
                 SqlTextRewriter.rewriteDoubleQuotedLiterals(
                         "SELECT * FROM t WHERE name BETWEEN \"a\" AND \"b\""));

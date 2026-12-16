@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.env.MapPropertySource;
@@ -64,8 +65,9 @@ class ProjectScanOrderingTest {
             assertTrue(ClassUtils.isPresent(
                     "org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration", loader));
             context.setClassLoader(loader);
-            // excludeAutoConfiguration 最终写入 spring.autoconfigure.exclude。
-            // 自动配置类只在 fixture jar 里，测试源码不能引用它的 Class。
+            // 这条路径写的是环境属性，不是 @JustTestProject.excludeAutoConfiguration。
+            // 注解属性由 excludeAutoConfigurationOmitsAVisibleAutoConfiguration 覆盖。
+            // MyBatis 自动配置类只在 fixture jar 里，测试源码不能引用它的 Class。
             Map<String, Object> excluded = new HashMap<String, Object>();
             excluded.put("spring.autoconfigure.exclude",
                     "org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration");
@@ -114,5 +116,28 @@ class ProjectScanOrderingTest {
     @JustTestProject(basePackages = "com.just.test.demo.project.fixtures.persist",
             mapperPackages = "com.just.test.demo.project.fixtures.persist.mapper")
     static class ExcludedAutoConfigProject {
+    }
+
+    @Test
+    void excludeAutoConfigurationOmitsAVisibleAutoConfiguration() {
+        try (AnnotationConfigApplicationContext included = new AnnotationConfigApplicationContext()) {
+            included.register(JustTestDataSourceConfig.class, TaskAutoConfigProject.class);
+            included.refresh();
+            assertTrue(included.containsBean("applicationTaskExecutor"));
+        }
+        try (AnnotationConfigApplicationContext excluded = new AnnotationConfigApplicationContext()) {
+            excluded.register(JustTestDataSourceConfig.class, ExcludedTaskAutoConfigProject.class);
+            excluded.refresh();
+            assertFalse(excluded.containsBean("applicationTaskExecutor"));
+        }
+    }
+
+    @JustTestProject(basePackages = "com.just.test.demo.project.ordering.autocfg")
+    static class TaskAutoConfigProject {
+    }
+
+    @JustTestProject(basePackages = "com.just.test.demo.project.ordering.autocfg",
+            excludeAutoConfiguration = TaskExecutionAutoConfiguration.class)
+    static class ExcludedTaskAutoConfigProject {
     }
 }

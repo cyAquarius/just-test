@@ -207,7 +207,7 @@ public void configureStaticMocks(CaseContext context, StaticMockContext mocks) {
 - Boot 2 使用 Mockito 4。静态 Mock 或 final 类型 Mock 需要 inline mock maker：在 `src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker` 写入 `mock-maker-inline`，或引入版本一致的 `mockito-inline`。
 - Boot 3 使用 Mockito 5，默认 mock maker 已是 inline。消费工程若覆盖了 MockMaker，仍需自行保证静态 / final Mock。
 - JustTest 不会全局指定 MockMaker。
-- Boot 2 的 final 方法守卫只在 Mockito 版本以 `4.` 开头、且当前 MockMaker 未被当成 inline 时执行。实现 `InlineMockMaker`，或类名包含 `inline`，会被当成 inline。类名这条约定可能漏掉自定义 MockMaker。Boot 2 的 classpath 若把 Mockito 覆盖成 2.x 或 3.x，守卫不会运行，public / protected 的 final 实例方法仍可能在 mock 上执行。JustTest 不探测 MockMaker 能力。
+- Boot 2 的 final 方法守卫只在 Mockito 版本以 `4.` 开头、且当前 MockMaker 未被当成 inline 时执行。实现 `InlineMockMaker`，或类名包含 `inline`，会被当成 inline。类名这条约定可能漏掉自定义 MockMaker。Boot 2 的 classpath 若把 Mockito 覆盖成 2.x 或 3.x，守卫不会运行，public / protected 的 final 实例方法仍可能在 mock 上执行。JustTest 不探测 MockMaker 能力。Boot 3 的 inline MockMaker 可以在测试字段解开代理后拿到的 mock 上 stub 这些 final 方法。业务 Bean 注入的是 Spring 类代理，调用同一 final 方法时不会进入该 mock。
 
 <a id="case-directories"></a>
 
@@ -518,7 +518,7 @@ public TaskCenterClient taskCenterClient() {
 - 应用自己声明的 MyBatis 工厂和 MyBatis 自动配置创建的工厂都会改写 Mapper SQL。
 - `DATE_FORMAT` 改写走 MyBatis `StatementHandler` 拦截器。格式参数必须是字符串字面量，`%M` 输出英文月份名。
 - 纯 `JdbcTemplate` SQL 若不经过该拦截器，则不会改写。
-- 历史双引号字符串只在这些位置改写：`REPLACE`、`CONCAT`、`CONCAT_WS`、`INSERT`、`LOCATE`、`INSTR`、`POSITION`、`SUBSTRING_INDEX` 的参数；`=`、`!=`、`<>`、`<`、`>`、`<=`、`>=` 的右值；`LIKE`、`NOT LIKE`、`REGEXP`、`RLIKE`、`NOT REGEXP`、`NOT RLIKE` 的操作数；以及 `IN` / `NOT IN` 列表中的项。
+- 历史双引号字符串只在这些位置改写：`REPLACE`、`CONCAT`、`CONCAT_WS`、`INSERT`、`LOCATE`、`INSTR`、`POSITION`、`SUBSTRING_INDEX` 的参数；`=`、`!=`、`<>`、`<`、`>`、`<=`、`>=` 的右值；`LIKE`、`NOT LIKE`、`REGEXP`、`RLIKE`、`NOT REGEXP`、`NOT RLIKE` 的操作数；以及 `IN` / `NOT IN` 值列表中的项。子查询里的双引号列名保持不变。
 - `"column"` 这类双引号标识符保持为标识符。`BETWEEN` 以及其余 MySQL 方言不改写。
 - 新 SQL 应使用标准单引号。该限制同时写在[边界](#boundaries)。
 
@@ -528,9 +528,9 @@ public TaskCenterClient taskCenterClient() {
 
 - `request.yaml`：通过 `CaseContext` 的 `getString`、`getLong`、`getInt`、`getObject`、`getList`、`getMap` 读取输入。
 - `prepare.yaml`：case 执行前插入的行。
-- `response.yaml`：预期返回值。只与 `CaseContext.setResult` 写入的对象比较，不读取测试方法的 Java 返回值。
+- `response.yaml`：预期返回值。只与 `CaseContext.setResult` 写入的对象比较，不读取测试方法的 Java 返回值。文件不存在则跳过返回值校验。顶层 `null` 或 `~` 断言返回值为 null。空文件或只有注释是配置错误。
 - `expect.yaml`：预期数据库行。
-- `expect_exception.yaml`：预期异常类型及可选消息。空文件、缺少 `type` 或存在额外字段都是配置错误。
+- `expect_exception.yaml`：预期异常类型及可选消息。空文件、缺少 `type`、多个 message 条件，或存在额外字段都是配置错误。`CaseContext` 的参数转换失败不会被这份文件当成预期业务异常。
 
 不加引号时，仅 `true` / `false`（不区分大小写）会解析为布尔值，普通十进制整数字面量会解析为整数。前导零代码 `0123`、`10:30` 和 `NO` 保持为字符串。加引号的值保持为字符串。
 
@@ -597,7 +597,7 @@ sequenceDiagram
 2. 绑定 case，创建并初始化全新的 case 数据库，然后加载 `prepare.yaml`；
 3. 重置、预热 scoped mock，注入 `@JustMock` / `@JustSpy` 字段并配置 case 静态 Mock；
 4. 执行用户的 `@BeforeEach`；
-5. 调用匹配的 `@BeforeCase("case-name")` 与 `beforeExecute`，执行测试方法。测试抛出时仍调用 `afterExecute`；`beforeExecute` 失败时不调用 `afterExecute`。然后再进行异常、返回值和数据库验证。若 `afterExecute` 自身抛出，则跳过 YAML 验证并直接抛出该异常（若测试方法也抛过异常，会作为 suppressed 附加）。测试方法抛出的断言失败不是业务异常：`expect_exception.yaml` 不会匹配它，测试报告的就是这次失败。`afterExecute` 仍会执行。无 `expect_exception.yaml` 且 `verifyException` 未处理的异常会在 `afterExecute` 与 YAML 验证之后重新抛出。业务异常校验失败时，原始异常会附加在校验失败上。内置校验因配置错误失败时（空的 `expect_exception.yaml`，或无法解析的 `response.yaml` / `expect.yaml`），配置错误仍是主失败，用例里的原始异常作为 suppressed 附上；
+5. 调用匹配的 `@BeforeCase("case-name")` 与 `beforeExecute`，执行测试方法。测试抛出时仍调用 `afterExecute`；`beforeExecute` 失败时不调用 `afterExecute`。然后再进行异常、返回值和数据库验证。若 `afterExecute` 自身抛出，则跳过 YAML 验证。断言失败优先于 assumption 中止，另一个异常作为 suppressed。两边都不是中止时，`afterExecute` 的异常是主失败，测试方法的异常作为 suppressed。测试方法抛出的断言失败不是业务异常：`expect_exception.yaml` 不会匹配它，测试报告的就是这次失败。`afterExecute` 仍会执行。参数转换失败同样不会被 `expect_exception.yaml` 匹配。无 `expect_exception.yaml` 且 `verifyException` 未处理的异常会在 `afterExecute` 与 YAML 验证之后重新抛出。业务异常校验失败时，原始异常会附加在校验失败上。内置校验因配置错误失败时（空的 `expect_exception.yaml`，或无法解析的 `response.yaml` / `expect.yaml`），配置错误仍是主失败，用例里的原始异常作为 suppressed 附上；
 6. 执行用户的 `@AfterEach`；
 7. 关闭静态与 scoped mock，释放 case 数据库；清理失败不会掩盖原始测试失败。
 
@@ -740,6 +740,11 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - **1.2.15**（待发布）— JDK toolchain 发布门禁矩阵只解析一次 Maven home，并只编译一次检查器，默认构建不会为每一行再启动一个 Maven JVM。[Issue #187](https://github.com/cyAquarius/just-test/issues/187)。
 - **1.2.15**（待发布）— 归一化后冲突的 YAML key 会失败。空的 `expect.yaml` 行，或没有 `[C]` / `[CN]` 且没有可断言字段的行，会立即失败。断言没有行仍使用 `[CN]`。[Issue #188](https://github.com/cyAquarius/just-test/issues/188)。
 - **1.2.15**（待发布）— `[J]` 在实际值的 Map、List 或对象含有循环引用时抛出明确错误。没有环、只是被共享的子结构仍按原来的方式比较。[Issue #190](https://github.com/cyAquarius/just-test/issues/190)。
+- **1.2.15**（待发布）— `CaseContext` 的参数转换错误不会被 `expect_exception.yaml` 当成预期业务异常。转换失败仍是 `IllegalArgumentException`，用例直接失败。
+- **1.2.15**（待发布）— `response.yaml` 写 `null` 或 `~` 时断言返回值为 null。文件缺失仍跳过返回值校验。空文件或只有注释是配置错误。
+- **1.2.15**（待发布）— `autoMockFeignClients` 只替换目标 Feign 接口本身。普通子接口，或占用默认名的其他 Bean，不会被摘掉；名字冲突时启动失败。
+- **1.2.15**（待发布）— `expect_exception.yaml` 只能有一个 message 条件。`[J]` 的 YAML List / Map 按 JSON 结构比较，不再使用集合的 `toString()`。成环的 YAML 别名会带上资源路径失败。期望为 null 且实际值成环时，`[J]` 报告循环引用。
+- **1.2.15**（待发布）— `@JustTestProject` 上带 `@Qualifier` 的 `@JustMock` 留在 Context 缓存 key 里。`afterExecute` 与 assumption 冲突时，断言失败优先于中止。`IN` / `NOT IN` 子查询中的双引号列名保持不变。
 
 - **1.2.14** — 线程级 spy 与真实 Bean 拦截不再把 Spring 初始化和销毁回调转给真实单例。ThreadScope 支持嵌套获取不同 Bean。 [Issue #156](https://github.com/cyAquarius/just-test/issues/156)。
 - **1.2.14** — 修复泛型 spy、命名及别名 mock 的 Context 缓存绑定。Bean 替换与包装保留工厂方法 qualifier。 [Issue #157](https://github.com/cyAquarius/just-test/issues/157)。

@@ -1,5 +1,6 @@
 package com.just.test.internal.verifier;
 
+import com.just.test.internal.context.CaseParameterException;
 import com.just.test.internal.loader.DataSetLoader;
 import com.just.test.internal.matcher.BuiltInMatchers;
 import org.opentest4j.TestAbortedException;
@@ -49,6 +50,9 @@ public class ExceptionVerifier {
     public static List<String> verify(Throwable actual, String casePath) {
         if (actual instanceof TestAbortedException) {
             throw (TestAbortedException) actual;
+        }
+        if (actual instanceof CaseParameterException) {
+            throw (CaseParameterException) actual;
         }
         List<String> failures = new ArrayList<>();
 
@@ -166,11 +170,20 @@ public class ExceptionVerifier {
         }
         BuiltInMatchers.requireKnownFlags(
                 expectData, BuiltInMatchers.FlagStage.EXCEPTION, resourcePath);
+        String messageKey = null;
         for (String key : expectData.keySet()) {
             String field = BuiltInMatchers.extractFieldName(key);
             if (!"type".equals(key) && !"message".equals(field)) {
                 throw new IllegalArgumentException("[JustTest] Unknown expect_exception key '" + key
                         + "' in " + resourcePath);
+            }
+            if ("message".equals(field)) {
+                if (messageKey != null) {
+                    throw new IllegalArgumentException("[JustTest] expect_exception has multiple message keys '"
+                            + messageKey + "' and '" + key + "' in " + resourcePath
+                            + ". Declare one message condition.");
+                }
+                messageKey = key;
             }
         }
         if (!hasExceptionType(expectData)) {

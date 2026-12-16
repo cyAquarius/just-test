@@ -145,7 +145,7 @@ final class SqlTextRewriter {
                 index = end;
             } else if (current == '(') {
                 stringFunctionScopes.push(inStringFunction || pendingStringFunction);
-                inListScopes.push(pendingIn);
+                inListScopes.push(pendingIn && !opensSubquery(sql, index));
                 result.append(current);
                 pendingStringFunction = false;
                 pendingNot = false;
@@ -547,6 +547,61 @@ final class SqlTextRewriter {
         return "LIKE".equals(upperIdentifier)
                 || "REGEXP".equals(upperIdentifier)
                 || "RLIKE".equals(upperIdentifier);
+    }
+
+    /**
+     * {@code IN (} 后面如果是子查询，括号内的双引号列名不能改成字面量。
+     * 额外包一层括号、以及空白和注释，仍然算子查询。嵌套的值列表不受影响。
+     */
+    private static boolean opensSubquery(String sql, int openParenIndex) {
+        int index = skipIgnorable(sql, openParenIndex + 1);
+        while (index < sql.length() && sql.charAt(index) == '(') {
+            index = skipIgnorable(sql, index + 1);
+        }
+        return startsKeyword(sql, index, "SELECT") || startsKeyword(sql, index, "WITH");
+    }
+
+    private static int skipIgnorable(String sql, int index) {
+        while (index < sql.length()) {
+            if (Character.isWhitespace(sql.charAt(index))) {
+                index++;
+                continue;
+            }
+            if (startsLineComment(sql, index)) {
+                index += sql.charAt(index) == '#' ? 1 : 2;
+                while (index < sql.length() && sql.charAt(index) != '\n' && sql.charAt(index) != '\r') {
+                    index++;
+                }
+                continue;
+            }
+            if (startsBlockComment(sql, index)) {
+                index += 2;
+                while (index + 1 < sql.length()
+                        && !(sql.charAt(index) == '*' && sql.charAt(index + 1) == '/')) {
+                    index++;
+                }
+                if (index + 1 < sql.length()) {
+                    index += 2;
+                } else {
+                    index = sql.length();
+                }
+                continue;
+            }
+            break;
+        }
+        return index;
+    }
+
+    private static boolean startsKeyword(String sql, int index, String keyword) {
+        int end = index + keyword.length();
+        if (index < 0 || end > sql.length()
+                || !sql.regionMatches(true, index, keyword, 0, keyword.length())) {
+            return false;
+        }
+        if (index > 0 && isIdentifierPart(sql.charAt(index - 1))) {
+            return false;
+        }
+        return end >= sql.length() || !isIdentifierPart(sql.charAt(end));
     }
 
     /** {@code IN} / {@code NOT IN} 列表里，紧跟 {@code (} 或 {@code ,} 的双引号才是字面量。 */

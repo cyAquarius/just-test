@@ -72,13 +72,15 @@ public class JustMockBindings {
             if (!intercept && !threadScoped) {
                 continue;
             }
-            if (definition.hasQualifierAnnotations() && !intercept) {
-                continue;
-            }
             if (!typesCompatible(definition.getType(), source.getType())) {
                 continue;
             }
             String beanName = entry.getValue();
+            if (definition.hasQualifierAnnotations()
+                    && !definition.qualifierSelects(beanName)
+                    && !definition.qualifierSelects(source.getExplicitBeanName())) {
+                continue;
+            }
             if (explicit != null && !explicit.isEmpty()
                     && !explicit.equals(beanName)
                     && !explicit.equals(source.getExplicitBeanName())

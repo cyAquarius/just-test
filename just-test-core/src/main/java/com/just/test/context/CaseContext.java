@@ -1,6 +1,7 @@
 package com.just.test.context;
 
 import com.alibaba.fastjson2.JSON;
+import com.just.test.internal.context.CaseParameterException;
 
 import java.math.BigDecimal;
 import java.util.Collections;
@@ -142,7 +143,7 @@ public class CaseContext {
         if (value instanceof Map) {
             return (Map<String, Object>) value;
         }
-        throw new IllegalArgumentException(String.format(
+        throw new CaseParameterException(String.format(
                 "[JustTest] Parameter '%s' in case '%s' (%s) must be a Map but was %s",
                 key, caseName, casePath, value.getClass().getSimpleName()));
     }
@@ -204,8 +205,8 @@ public class CaseContext {
         return number instanceof BigDecimal ? (BigDecimal) number : new BigDecimal(number.toString());
     }
 
-    private IllegalArgumentException conversionFailure(String key, String target, RuntimeException cause) {
-        return new IllegalArgumentException(String.format(
+    private CaseParameterException conversionFailure(String key, String target, RuntimeException cause) {
+        return new CaseParameterException(String.format(
                 "[JustTest] Cannot convert parameter '%s' to %s in case '%s' (%s): %s",
                 key, target, caseName, casePath, cause.getMessage()), cause);
     }

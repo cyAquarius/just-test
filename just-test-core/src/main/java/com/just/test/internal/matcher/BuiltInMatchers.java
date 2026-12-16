@@ -343,7 +343,7 @@ public final class BuiltInMatchers {
         }
 
         if (FLAG_J.equals(flag)) {
-            String expectedJson = expectedValue == null ? null : expectedValue.toString();
+            String expectedJson = jsonExpectation(expectedValue);
             FieldMatcher matcher = jsonMatcher(expectedJson);
             return matcher.matches(actualValue) ? ""
                     : String.format("[%s]: expected %s but got <%s>", fieldPath, matcher.describe(), actualValue);
@@ -366,6 +366,20 @@ public final class BuiltInMatchers {
      */
     public static FieldMatcher jsonMatcher(String expectedJson) {
         return new JsonMatcher(expectedJson);
+    }
+
+    /**
+     * YAML 的 List / Map 按 JSON 文本比较。不能用集合 {@code toString()}：
+     * {@code ["1"]} 会变成 {@code [1]}，{@code ["1,2"]} 会变成两个数字。
+     */
+    private static String jsonExpectation(Object expectedValue) {
+        if (expectedValue == null) {
+            return null;
+        }
+        if (expectedValue instanceof Map || expectedValue instanceof List) {
+            return JSON.toJSONString(expectedValue);
+        }
+        return expectedValue.toString();
     }
 
     /**
@@ -513,6 +527,11 @@ public final class BuiltInMatchers {
                 return true;
             }
             if (actualValue == null || expectedJson == null) {
+                // 期望为 null 时不会进入结构比较。成环的实际值要在失败信息格式化前拒绝，
+                // 文本、字节和 Clob 仍留给调用方按普通值描述。
+                if (actualValue != null && mayContainCycle(actualValue)) {
+                    parseActual(actualValue);
+                }
                 return false;
             }
             Object expected = parseJson(expectedJson, "expected");
@@ -656,6 +675,13 @@ public final class BuiltInMatchers {
                     || value instanceof String
                     || value instanceof Boolean
                     || value instanceof Number;
+        }
+
+        private static boolean mayContainCycle(Object value) {
+            return !(value instanceof CharSequence)
+                    && !(value instanceof byte[])
+                    && !(value instanceof Clob)
+                    && !isJsonLeaf(value);
         }
 
         private static IllegalArgumentException circularReference() {

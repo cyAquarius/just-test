@@ -1,0 +1,4 @@
+shared: &node
+  a: 1
+left: *node
+right: *node

@@ -79,6 +79,22 @@ class ExceptionVerifierTest {
     }
 
     @Test
+    void rejectsMultipleMessageConditions() {
+        IllegalArgumentException flags = assertThrows(IllegalArgumentException.class, () ->
+                ExceptionVerifier.verify(new IllegalArgumentException("anything"),
+                        "com/just/test/verifier/exception/two-messages"));
+        assertTrue(flags.getMessage().contains("multiple message keys"), flags.getMessage());
+        assertTrue(flags.getMessage().contains("message[N]"), flags.getMessage());
+        assertTrue(flags.getMessage().contains("message[R]"), flags.getMessage());
+
+        IllegalArgumentException exact = assertThrows(IllegalArgumentException.class, () ->
+                ExceptionVerifier.verify(new IllegalArgumentException("expected message"),
+                        "com/just/test/verifier/exception/message-and-any"));
+        assertTrue(exact.getMessage().contains("message[A]"), exact.getMessage());
+        assertTrue(exact.getMessage().contains("'message'"), exact.getMessage());
+    }
+
+    @Test
     void emptyExpectExceptionDoesNotSwallowNullPointerException() {
         assertIncompleteExpectException("com/just/test/verifier/exception/empty");
         assertIncompleteExpectException("com/just/test/verifier/exception/empty-map");

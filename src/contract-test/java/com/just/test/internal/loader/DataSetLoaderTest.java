@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -132,6 +133,42 @@ class DataSetLoaderTest {
                 "com/just/test/internal/loader/normalized-duplicate-key", "expect.yaml"));
         assertTrue(parsed.getMessage().toLowerCase().contains("duplicate"), parsed.getMessage());
         assertTrue(parsed.getMessage().contains("normalized-duplicate-key/expect.yaml"), parsed.getMessage());
+    }
+
+    @Test
+    void rejectsCircularAliasesAndKeepsSharedOnes() {
+        Map<String, Object> node = new LinkedHashMap<String, Object>();
+        node.put("self", node);
+        IllegalArgumentException mapCycle = assertThrows(IllegalArgumentException.class,
+                () -> DataSetLoader.normalizeYamlKeys(node));
+        assertTrue(mapCycle.getMessage().contains("Circular YAML alias"), mapCycle.getMessage());
+
+        List<Object> items = new ArrayList<Object>();
+        items.add(items);
+        IllegalArgumentException listCycle = assertThrows(IllegalArgumentException.class,
+                () -> DataSetLoader.normalizeYamlKeys(items));
+        assertTrue(listCycle.getMessage().contains("Circular YAML alias"), listCycle.getMessage());
+
+        Map<String, Object> shared = new LinkedHashMap<String, Object>();
+        shared.put("a", Integer.valueOf(1));
+        Map<String, Object> root = new LinkedHashMap<String, Object>();
+        root.put("left", shared);
+        root.put("right", shared);
+        assertNotNull(DataSetLoader.normalizeYamlKeys(root));
+
+        for (String casePath : Arrays.asList(
+                "com/just/test/internal/loader/yaml-cycle-map",
+                "com/just/test/internal/loader/yaml-cycle-list")) {
+            RuntimeException parsed = assertThrows(RuntimeException.class,
+                    () -> DataSetLoader.parseYamlRaw(casePath, "request.yaml"));
+            assertTrue(parsed.getMessage().contains("Circular YAML alias"), parsed.getMessage());
+            assertTrue(parsed.getMessage().contains(casePath + "/request.yaml"), parsed.getMessage());
+        }
+
+        Map<String, Object> aliased = DataSetLoader.parseYamlByPath(
+                "com/just/test/internal/loader/yaml-shared-alias", "request.yaml");
+        assertEquals(aliased.get("left"), aliased.get("right"));
+        assertEquals(aliased.get("shared"), aliased.get("left"));
     }
 
     @Test

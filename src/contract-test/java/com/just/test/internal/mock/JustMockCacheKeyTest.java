@@ -4,6 +4,7 @@ import com.just.test.annotation.JustMock;
 import com.just.test.annotation.JustSpy;
 import com.just.test.annotation.JustTest;
 import com.just.test.demo.project.feignautoapp.JustTestApplication;
+import com.just.test.demo.project.fixtures.feign.DemoFeignClient;
 import com.just.test.demo.project.feignautoapp.bind.demo.DemoFeignBindJustTest;
 import com.just.test.demo.project.feignautoapp.bind.other.OtherFeignBindJustTest;
 import com.just.test.demo.project.fixtures.feign.ExcludedFeignClient;
@@ -68,6 +69,12 @@ class JustMockCacheKeyTest {
         assertEquals(eastern, plain);
         assertEquals(eastern, advised);
         assertNotEquals(eastern, customizer(EasternSpyJustTest.class));
+    }
+
+    @Test
+    void projectQualifierStaysInTheCacheKey() {
+        assertNotEquals(customizer(DemoFeignBindJustTest.class),
+                customizer(QualifiedProjectFeignJustTest.class));
     }
 
     @Test
@@ -147,6 +154,14 @@ class JustMockCacheKeyTest {
 
         @JustMock
         private GlobalRedis anotherRedis;
+    }
+
+    @JustTest
+    @ContextConfiguration(classes = JustTestApplication.class)
+    static class QualifiedProjectFeignJustTest {
+        @JustMock
+        @Qualifier("blue")
+        private DemoFeignClient demoFeignClient;
     }
 
     @JustTest

@@ -43,9 +43,20 @@ public class ResultVerifier {
      */
     @SuppressWarnings("unchecked")
     public static List<String> verify(Object actual, String casePath) {
+        String responsePath = DataSetLoader.resolveStageResource(casePath, "response.yaml");
+        if (responsePath == null) {
+            return new ArrayList<>();
+        }
         Object expectRaw = DataSetLoader.parseYamlRaw(casePath, "response.yaml");
         if (expectRaw == null) {
-            return new ArrayList<>();
+            if (DataSetLoader.isExplicitNullDocument(responsePath)) {
+                List<String> failures = new ArrayList<>();
+                compareSimple(null, actual, "result", failures);
+                return failures;
+            }
+            throw new IllegalArgumentException(
+                    "[JustTest] response file is present but empty: " + responsePath
+                            + ". Write null or ~ to assert a null result, or omit the file to skip.");
         }
         BuiltInMatchers.requireKnownFlags(
                 expectRaw, BuiltInMatchers.FlagStage.RESPONSE,

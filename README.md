@@ -207,7 +207,7 @@ public void configureStaticMocks(CaseContext context, StaticMockContext mocks) {
 - Boot 2 uses Mockito 4. Static mocks and final-type mocks need the inline mock maker: put `mock-maker-inline` in `src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker`, or add the matching `mockito-inline`.
 - Boot 3 uses Mockito 5. Its default mock maker is inline. A consumer that overrides MockMaker still owns static and final mock support.
 - JustTest does not select a MockMaker globally.
-- Boot 2's final-method guard runs when the Mockito version starts with `4.` and the current MockMaker is not treated as inline. Inline means the maker implements `InlineMockMaker`, or its class name contains `inline`. That class-name check can miss a custom MockMaker. A Boot 2 classpath that overrides Mockito with 2.x or 3.x leaves the guard inactive, so public or protected final instance methods can still run on the mock. JustTest does not probe MockMaker capabilities.
+- Boot 2's final-method guard runs when the Mockito version starts with `4.` and the current MockMaker is not treated as inline. Inline means the maker implements `InlineMockMaker`, or its class name contains `inline`. That class-name check can miss a custom MockMaker. A Boot 2 classpath that overrides Mockito with 2.x or 3.x leaves the guard inactive, so public or protected final instance methods can still run on the mock. JustTest does not probe MockMaker capabilities. On Boot 3, the inline mock maker can stub those final methods on the mock reached after the test field unwraps the Spring proxy. A business bean receives the class proxy, and a call to the same final method does not enter that mock.
 
 <a id="case-directories"></a>
 
@@ -518,7 +518,7 @@ public TaskCenterClient taskCenterClient() {
 - Mapper SQL is rewritten for both an application-declared MyBatis factory and a factory created by MyBatis auto-configuration.
 - The `DATE_FORMAT` rewrite runs through the MyBatis `StatementHandler` interceptor. The format argument must be a string literal, and `%M` returns English month names.
 - Plain `JdbcTemplate` SQL is not rewritten unless it goes through that interceptor.
-- Legacy double-quoted string literals are rewritten only in these places: arguments of `REPLACE`, `CONCAT`, `CONCAT_WS`, `INSERT`, `LOCATE`, `INSTR`, `POSITION`, and `SUBSTRING_INDEX`; the right-hand side of `=`, `!=`, `<>`, `<`, `>`, `<=`, and `>=`; operands of `LIKE`, `NOT LIKE`, `REGEXP`, `RLIKE`, `NOT REGEXP`, and `NOT RLIKE`; and items in an `IN` or `NOT IN` list.
+- Legacy double-quoted string literals are rewritten only in these places: arguments of `REPLACE`, `CONCAT`, `CONCAT_WS`, `INSERT`, `LOCATE`, `INSTR`, `POSITION`, and `SUBSTRING_INDEX`; the right-hand side of `=`, `!=`, `<>`, `<`, `>`, `<=`, and `>=`; operands of `LIKE`, `NOT LIKE`, `REGEXP`, `RLIKE`, `NOT REGEXP`, and `NOT RLIKE`; and items in an `IN` or `NOT IN` value list. Double-quoted column names inside a subquery stay quoted.
 - Double-quoted identifiers such as `"column"` stay identifiers. `BETWEEN` and the rest of the MySQL dialect are not rewritten.
 - New SQL should use standard single-quoted strings. That limit is also stated under [boundaries](#boundaries).
 
@@ -528,9 +528,9 @@ public TaskCenterClient taskCenterClient() {
 
 - `request.yaml`: input exposed through `CaseContext` (`getString`, `getLong`, `getInt`, `getObject`, `getList`, and `getMap`).
 - `prepare.yaml`: rows inserted before the case.
-- `response.yaml`: expected return value. Compared only to the object written with `CaseContext.setResult`, not the test method's Java return value.
+- `response.yaml`: expected return value. Compared only to the object written with `CaseContext.setResult`, not the test method's Java return value. A missing file skips result verification. A top-level `null` or `~` asserts that the result is null. An empty file, or a file that contains only comments, is a configuration error.
 - `expect.yaml`: expected database rows.
-- `expect_exception.yaml`: expected exception type and optional message. An empty file, missing `type`, or extra fields are configuration errors.
+- `expect_exception.yaml`: expected exception type and optional message. An empty file, a missing `type`, more than one message condition, or extra fields are configuration errors. A `CaseContext` parameter conversion failure is not treated as that expected business exception.
 
 Unquoted `true` and `false` are booleans regardless of case. Only plain decimal integer literals become integers. Values such as `0123`, `10:30`, and `NO` stay strings. Quoted values stay strings.
 
@@ -597,7 +597,7 @@ For every YAML case JustTest performs:
 2. bind the case, create and initialize a fresh case database, and load `prepare.yaml`;
 3. reset and prewarm scoped mocks, inject `@JustMock` / `@JustSpy` fields, and configure case static mocks;
 4. execute user `@BeforeEach` methods;
-5. invoke matching `@BeforeCase("case-name")` methods and `beforeExecute`, execute the test, then call `afterExecute`. `afterExecute` still runs when the test throws; it is not called if `beforeExecute` failed. Then verify exception, result, and database data. If `afterExecute` itself throws, YAML verification is skipped and that exception is propagated (the original test exception is added as suppressed when present). An assertion failure thrown by the test is not a business exception: `expect_exception.yaml` does not match it, and that failure is what the test reports. An exception that is not declared in `expect_exception.yaml` and not handled by `verifyException` is rethrown after `afterExecute` and YAML verification. When verification of a business exception fails, the original exception stays attached to the verification failure. When a built-in verifier fails because of a configuration error (an empty `expect_exception.yaml`, or a `response.yaml` / `expect.yaml` that cannot be parsed), that configuration error stays the primary failure and the original case exception is attached as suppressed;
+5. invoke matching `@BeforeCase("case-name")` methods and `beforeExecute`, execute the test, then call `afterExecute`. `afterExecute` still runs when the test throws; it is not called if `beforeExecute` failed. Then verify exception, result, and database data. If `afterExecute` itself throws, YAML verification is skipped. An assertion failure outranks an assumption abort, and the other exception is suppressed. When neither side is an abort, the `afterExecute` exception is primary and the test exception is suppressed. An assertion failure thrown by the test is not a business exception: `expect_exception.yaml` does not match it, and that failure is what the test reports. A parameter conversion failure is not matched either. An exception that is not declared in `expect_exception.yaml` and not handled by `verifyException` is rethrown after `afterExecute` and YAML verification. When verification of a business exception fails, the original exception stays attached to the verification failure. When a built-in verifier fails because of a configuration error (an empty `expect_exception.yaml`, or a `response.yaml` / `expect.yaml` that cannot be parsed), that configuration error stays the primary failure and the original case exception is attached as suppressed;
 6. execute user `@AfterEach` methods;
 7. close static and scoped mocks and release the case database, retaining cleanup failures without hiding the original test failure.
 
@@ -740,6 +740,11 @@ The current Maven Central release is `1.2.14`. The rules above match that releas
 - **1.2.15** (upcoming) — The JDK toolchain release-gate matrix resolves Maven home and compiles its checker once, so a default build does not start a Maven JVM for every matrix row. [Issue #187](https://github.com/cyAquarius/just-test/issues/187).
 - **1.2.15** (upcoming) — YAML keys that collide after normalization fail. An empty `expect.yaml` row, or a row with no `[C]` / `[CN]` and no assertable field, fails fast. Asserting no row still uses `[CN]`. [Issue #188](https://github.com/cyAquarius/just-test/issues/188).
 - **1.2.15** (upcoming) — `[J]` throws a clear error when the actual Map, List, or object contains a circular reference. A shared subtree that is not a cycle still compares as usual. [Issue #190](https://github.com/cyAquarius/just-test/issues/190).
+- **1.2.15** (upcoming) — A `CaseContext` parameter conversion failure is not treated as the business exception declared in `expect_exception.yaml`. The failure is still an `IllegalArgumentException`, and the case fails with that exception.
+- **1.2.15** (upcoming) — A `response.yaml` of `null` or `~` asserts a null result. A missing file still skips result verification. An empty file, or a file with only comments, is a configuration error.
+- **1.2.15** (upcoming) — `autoMockFeignClients` replaces only the target Feign interface. A plain sub-interface, or another bean that occupies the default name, is left in place; a name clash fails startup.
+- **1.2.15** (upcoming) — `expect_exception.yaml` allows one message condition. A YAML List or Map used as a `[J]` expectation is compared as JSON, not through the collection's `toString()`. A circular YAML alias fails with the resource path. `[J]` reports a circular reference when the expectation is null and the actual value cycles.
+- **1.2.15** (upcoming) — A `@JustMock` with `@Qualifier` on `@JustTestProject` stays in the context cache key. When `afterExecute` and an assumption both fail, the assertion outranks the abort. Double-quoted column names inside an `IN` or `NOT IN` subquery are left unchanged.
 
 - **1.2.14** — Thread-scoped spies and real-bean intercepts keep Spring lifecycle callbacks on the real singleton’s own lifecycle. ThreadScope supports nested bean creation. [Issue #156](https://github.com/cyAquarius/just-test/issues/156).
 - **1.2.14** — Context caching distinguishes generic spy fields and preserves named and aliased thread-scoped bindings. Mock and spy definitions retain factory-method qualifiers. [Issue #157](https://github.com/cyAquarius/just-test/issues/157).

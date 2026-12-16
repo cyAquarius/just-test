@@ -1,0 +1,2 @@
+payload: &node
+  self: *node

@@ -60,7 +60,7 @@ class BeanNameResolver {
             String existingBeanName = findExistingBeanDefinition(
                     registry, beanFactory, definition.getExplicitBeanName());
             if (existingBeanName != null
-                    && isTypeCompatible(beanFactory, existingBeanName, definition)) {
+                    && acceptsExistingBean(beanFactory, existingBeanName, definition)) {
                 return existingBeanName;
             }
             if (definition.isCreateIfAbsent()) {
@@ -178,10 +178,13 @@ class BeanNameResolver {
             // 不 eager-init：避免实例化真实 FeignClientFactoryBean（可能缺 LoadBalancer）
             candidates.addAll(collectLogicalCandidates(beanFactory, definition.getType(), false));
         }
+        // createIfAbsent 只来自自动 Feign mock。可赋值的子接口不能代替目标接口。
+        candidates = exactTypeCandidates(beanFactory, definition, candidates);
         if (candidates.size() == 1) {
             return candidates.iterator().next();
         }
         if (candidates.isEmpty()) {
+            rejectIncompatibleCreateName(beanFactory, definition);
             return definition.getExplicitBeanName();
         }
         for (String candidate : candidates) {
@@ -275,6 +278,61 @@ class BeanNameResolver {
                                      String beanName, JustMockDefinition definition) {
         Class<?> beanType = safeBeanType(beanFactory, beanName);
         return beanType == null || definition.getType().isAssignableFrom(beanType);
+    }
+
+    /**
+     * 显式 mock 仍接受可赋值的已有 Bean。自动创建的 Feign mock 只接受目标接口本身，
+     * 避免把普通子接口或同名的其他 Bean 换成 mock。
+     */
+    private boolean acceptsExistingBean(ConfigurableListableBeanFactory beanFactory,
+                                        String beanName, JustMockDefinition definition) {
+        if (definition.isCreateIfAbsent()) {
+            return isExactTargetType(beanFactory, beanName, definition);
+        }
+        return isTypeCompatible(beanFactory, beanName, definition);
+    }
+
+    private LinkedHashSet<String> exactTypeCandidates(ConfigurableListableBeanFactory beanFactory,
+                                                      JustMockDefinition definition,
+                                                      Set<String> candidates) {
+        LinkedHashSet<String> exact = new LinkedHashSet<String>();
+        for (String candidate : candidates) {
+            if (isExactTargetType(beanFactory, candidate, definition)) {
+                exact.add(candidate);
+            }
+        }
+        return exact;
+    }
+
+    private boolean isExactTargetType(ConfigurableListableBeanFactory beanFactory,
+                                      String beanName, JustMockDefinition definition) {
+        Class<?> beanType = safeBeanType(beanFactory, beanName);
+        if (beanType == definition.getType()) {
+            return true;
+        }
+        if (!beanFactory.containsBeanDefinition(beanName)) {
+            return false;
+        }
+        Class<?> product = factoryProductType(beanFactory, beanFactory.getMergedBeanDefinition(beanName));
+        return product == definition.getType();
+    }
+
+    private void rejectIncompatibleCreateName(ConfigurableListableBeanFactory beanFactory,
+                                              JustMockDefinition definition) {
+        String requested = definition.getExplicitBeanName();
+        if (!beanFactory.containsBeanDefinition(requested) && !beanFactory.containsSingleton(requested)) {
+            return;
+        }
+        if (isExactTargetType(beanFactory, requested, definition)) {
+            return;
+        }
+        Class<?> beanType = safeBeanType(beanFactory, requested);
+        String typeName = beanType == null ? "an incompatible type" : beanType.getName();
+        throw new IllegalStateException("[JustMock] Refusing to replace bean '" + requested
+                + "' (" + typeName + ") with auto @FeignClient " + definition.getType().getName()
+                + ". Auto-mock only creates or replaces that Feign interface."
+                + " The existing bean is left unchanged."
+                + " Rename it or exclude the client from autoMockFeignClients.");
     }
 
     /**

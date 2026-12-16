@@ -27,9 +27,41 @@ api="https://central.sonatype.com/api/v1/publisher"
 repo1="https://repo1.maven.org/maven2"
 mvn_cmd=(mvn --batch-mode --no-transfer-progress)
 group_path="io/github/cyaquarius"
-# 360 * 10s = 60 minutes per deployment.
+# 360 * 10s = 60 minutes of wall-clock waiting per deployment, measured from
+# the start of the status loop. Permanent HTTP errors fail immediately.
+# A run of transient HTTP errors fails after a few attempts instead of sleeping out the hour.
 publish_wait_attempts=360
 publish_wait_interval_seconds=10
+publish_transient_http_limit=5
+
+# Prints published, failed, retry, or fatal.
+central_status_disposition() {
+  local http_code="$1"
+  local body="$2"
+  if [[ "${http_code}" == "200" ]]; then
+    if printf '%s' "${body}" | grep -Eq '"deploymentState"[[:space:]]*:[[:space:]]*"PUBLISHED"'; then
+      printf 'published'
+      return 0
+    fi
+    if printf '%s' "${body}" | grep -Eq '"deploymentState"[[:space:]]*:[[:space:]]*"FAILED"'; then
+      printf 'failed'
+      return 0
+    fi
+    printf 'retry'
+    return 0
+  fi
+  case "${http_code}" in
+    401|403|404)
+      printf 'fatal'
+      ;;
+    408|429|500|502|503|504|000|"")
+      printf 'retry'
+      ;;
+    *)
+      printf 'fatal'
+      ;;
+  esac
+}
 
 ensure_central_credentials() {
   if [[ -n "${auth_header}" ]]; then
@@ -126,7 +158,7 @@ central_release_present() {
 upload_and_wait() {
   local zip="$1"
   local name="$2"
-  local response deployment_id state i
+  local response deployment_id state
 
   response="$(curl -sS --fail --connect-timeout 15 --max-time 300 -X POST \
     -H @- \
@@ -143,12 +175,20 @@ upload_and_wait() {
     exit 1
   fi
   echo "Deployment id: ${deployment_id}"
-  echo "Waiting up to $((publish_wait_attempts * publish_wait_interval_seconds))s for PUBLISHED"
+  local wait_limit=$((publish_wait_attempts * publish_wait_interval_seconds))
+  local wait_started="${SECONDS}"
+  local transient=0
+  local attempt=0
+  echo "Waiting up to ${wait_limit}s for PUBLISHED"
 
-  for i in $(seq 1 "${publish_wait_attempts}"); do
-    # Retry transport blips. The body is still the Portal state string; repo1
-    # remains the skip signal because it lags PUBLISHED.
-    state="$(curl -sS \
+  while (( SECONDS - wait_started < wait_limit )); do
+    attempt=$((attempt + 1))
+    local status_body
+    status_body="$(mktemp)"
+    # Retry transport blips. HTTP status is classified below; repo1 remains the
+    # skip signal because it lags PUBLISHED.
+    local http_code
+    http_code="$(curl -sS -o "${status_body}" -w '%{http_code}' \
       --retry 3 \
       --retry-delay 2 \
       --retry-connrefused \
@@ -156,21 +196,59 @@ upload_and_wait() {
       --max-time 60 \
       -X POST \
       -H @- \
-      "${api}/status?id=${deployment_id}" <<< "${auth_header}")"
-    echo "status[${i}]: ${state}"
-    if printf '%s' "${state}" | grep -Eq '"deploymentState"[[:space:]]*:[[:space:]]*"PUBLISHED"'; then
-      echo "Published ${name}"
-      return 0
+      "${api}/status?id=${deployment_id}" <<< "${auth_header}" || printf '000')"
+    state="$(cat "${status_body}" 2>/dev/null || true)"
+    rm -f "${status_body}"
+    local disposition
+    disposition="$(central_status_disposition "${http_code}" "${state}")"
+    echo "status[${attempt}] HTTP ${http_code}: ${state}"
+    case "${disposition}" in
+      published)
+        echo "Published ${name}"
+        return 0
+        ;;
+      failed)
+        echo "Central deployment failed: ${state}" >&2
+        exit 1
+        ;;
+      fatal)
+        echo "Central status rejected HTTP ${http_code}: ${state}" >&2
+        exit 1
+        ;;
+      retry)
+        if [[ "${http_code}" != "200" ]]; then
+          transient=$((transient + 1))
+          if (( transient >= publish_transient_http_limit )); then
+            echo "Central status failed after ${transient} consecutive transient HTTP errors (last ${http_code})" >&2
+            exit 1
+          fi
+        else
+          transient=0
+        fi
+        ;;
+      *)
+        echo "Unexpected Central status disposition '${disposition}' for HTTP ${http_code}" >&2
+        exit 1
+        ;;
+    esac
+    local remaining=$((wait_limit - (SECONDS - wait_started)))
+    if (( remaining <= 0 )); then
+      break
     fi
-    if printf '%s' "${state}" | grep -Eq '"deploymentState"[[:space:]]*:[[:space:]]*"FAILED"'; then
-      echo "Central deployment failed: ${state}" >&2
-      exit 1
+    if (( remaining < publish_wait_interval_seconds )); then
+      sleep "${remaining}"
+    else
+      sleep "${publish_wait_interval_seconds}"
     fi
-    sleep "${publish_wait_interval_seconds}"
   done
-  echo "Timed out after $((publish_wait_attempts * publish_wait_interval_seconds))s waiting for PUBLISHED: ${state}" >&2
+  local elapsed=$((SECONDS - wait_started))
+  echo "Timed out after ${elapsed}s (limit ${wait_limit}s) waiting for PUBLISHED: ${state}" >&2
   exit 1
 }
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  return 0
+fi
 
 smoke_repo="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/just-test-central.XXXXXX")"
 trap 'rm -rf "${smoke_repo}"' EXIT

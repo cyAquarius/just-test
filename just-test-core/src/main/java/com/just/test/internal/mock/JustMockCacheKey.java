@@ -55,9 +55,16 @@ final class JustMockCacheKey {
                 continue;
             }
             if (intercepts.isProject()) {
-                log.debug("[JustMock] {} is a real-bean @JustMock on @JustTestProject {} and is omitted "
-                                + "from the context cache key",
-                        mock.describe(), intercepts.startupClass().getName());
+                if (mock.hasQualifierAnnotations()) {
+                    affecting.add(mock);
+                    log.debug("[JustMock] {} has a qualifier on @JustTestProject {} and stays "
+                                    + "in the context cache key",
+                            mock.describe(), intercepts.startupClass().getName());
+                } else {
+                    log.debug("[JustMock] {} is a real-bean @JustMock on @JustTestProject {} and is omitted "
+                                    + "from the context cache key",
+                            mock.describe(), intercepts.startupClass().getName());
+                }
                 continue;
             }
             affecting.add(mock);
