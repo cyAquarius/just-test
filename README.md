@@ -625,6 +625,7 @@ For every YAML case JustTest performs:
 - `just-test-boot2` keeps the final Boot 2 release, 2.7.18, and a Java 8 minimum.
 - The default build and Boot 3 verification baseline for `just-test-boot3` stays 3.5.16, with a Java 17 minimum. The MyBatis auto-configuration test fixture stays `mybatis-spring-boot-autoconfigure` 3.0.4.
 - CI also runs the same coordinate's contract tests and consumer smoke on Spring Boot 4.2.0. 4.2.0 is this repository's Boot 4 baseline and the current stable Spring Boot 4 on Maven Central. CI does not matrix 4.0, 4.1, and 4.2. That run uses Spring Framework 7.1.0, JUnit Jupiter 6.1.3, Mockito 5.24.0, H2 2.5.252, SnakeYAML 2.7, and SLF4J 2.0.20. MyBatis / mybatis-spring stay 3.5.19 / 3.0.6, and fastjson2 stays 2.0.64. Only the test fixture changes to `mybatis-spring-boot-autoconfigure` 4.1.0, because 3.0.4 calls `PropertyMapper.alwaysApplyingWhenNonNull()`, which Boot 4 removed. This does not replace the Boot 3 baseline and does not add a coordinate.
+- A Boot 4 project that uses the MyBatis Spring Boot starter (`mybatis-spring-boot-starter`) uses the 4.x line. The 3.x line is for Boot 3.
 - Versions come from the corresponding Spring Boot BOM except for MyBatis, mybatis-spring, fastjson2, Boot 2 Mockito / SnakeYAML, the Boot 2 `junit-bom` override (JUnit Jupiter 5.14.4), and build plugins.
 - Builds use Maven Compiler Plugin 3.15.0 and Surefire 3.5.6.
 - CI uses `actions/checkout@v7` and `actions/setup-java@v6`.
@@ -724,6 +725,7 @@ A parallel failure is not automatically a JustTest isolation failure; first insp
 
 The current Maven Central release is `1.2.15`. The rules above match that release.
 
+- **1.2.15** — A main-branch documentation change after that release, not published on its own: a Boot 4 project that uses the MyBatis Spring Boot starter (`mybatis-spring-boot-starter`) uses the 4.x line. The 3.x line is for Boot 3.
 - **1.2.15** — A main-branch change after that release, not published on its own: the same `just-test-boot3` coordinate covers Spring Boot 3 and Spring Boot 4. CI keeps the Boot 3.5.16 baseline and MyBatis test fixture 3.0.4, and also verifies contract tests and consumer smoke on Spring Boot 4.2.0 with fixture `mybatis-spring-boot-autoconfigure` 4.1.0. There is no new Maven coordinate, and product code does not branch on Boot 4 at runtime.
 - **1.2.15** — A `[C]` field in `response.yaml` is valid only on an object that is a direct List element. A `[C]` on a root or nested object fails immediately. An assertion failure thrown by the test is not matched by `expect_exception.yaml`. When verification of a business exception fails, the original exception stays attached. [Issue #166](https://github.com/cyAquarius/just-test/issues/166).
 - **1.2.15** — `@JustTestProject` component scan skips test-only configuration under `basePackages`, the same way a Boot application does. Explicit imports and nested test configuration still apply. [Issue #167](https://github.com/cyAquarius/just-test/issues/167).

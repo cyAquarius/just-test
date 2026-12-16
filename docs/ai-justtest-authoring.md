@@ -28,6 +28,7 @@ flowchart LR
 - 不要同时引入两个顶层 artifact。
 - 不要单独声明 `just-test-core`：它已 shade 进 boot JAR，Central 不上架。
 - 生成时使用已发布的 `1.2.15` 坐标。
+- Boot 4 项目如果使用 MyBatis Spring Boot starter（`mybatis-spring-boot-starter`），使用 4.x。3.x 是给 Boot 3 的。
 
 ## 启动类
 
