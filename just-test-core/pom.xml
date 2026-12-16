@@ -12,7 +12,7 @@
 
     <artifactId>just-test-core</artifactId>
     <name>just-test core</name>
-    <description>Java 8 compatible JustTest implementation shared by the Boot 2 and Boot 3 adapters.</description>
+    <description>Java 8 compatible JustTest implementation shared by the just-test-boot2 and just-test-boot3 adapters.</description>
 
     <properties>
         <just-test.central.split.executor>true</just-test.central.split.executor>

@@ -12,7 +12,7 @@
 
     <artifactId>just-test-boot2</artifactId>
     <name>just-test Spring Boot 2</name>
-    <description>JustTest adapter for Java 8 and Spring Boot 2.</description>
+    <description>JustTest adapter for Spring Boot 2. Java 8 minimum.</description>
 
     <properties>
         <mybatis.autoconfigure.fixture.version>2.3.2</mybatis.autoconfigure.fixture.version>

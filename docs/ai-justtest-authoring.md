@@ -9,7 +9,7 @@
 
 ```mermaid
 flowchart LR
-  coord["只选 boot2 或 boot3"] --> app["JustTestApplication"]
+  coord["Boot 2 用 boot2，Boot 3/4 用 boot3"] --> app["JustTestApplication"]
   app --> tree["Support + 方法包"]
   tree --> glue["一个 @CaseSource"]
   glue --> yaml["sibling YAML"]
@@ -18,12 +18,12 @@ flowchart LR
 
 ## 坐标
 
-只选一条产品线，`scope` 用 `test`：
+按使用方的 Spring Boot 代际选一个坐标，`scope` 用 `test`。JDK 只是下限：`just-test-boot2` 最低 Java 8，`just-test-boot3` 最低 Java 17。Java 17 上的 Boot 2 仍用 `just-test-boot2`。不要把坐标改成 jdk8 / jdk17。
 
-| 消费工程 | Maven Central |
-| --- | --- |
-| Java 8 / Spring Boot 2 | `io.github.cyaquarius:just-test-boot2:1.2.15` |
-| Java 17 / Spring Boot 3 | `io.github.cyaquarius:just-test-boot3:1.2.15` |
+| 消费工程的 Spring Boot | 最低 Java | Maven Central |
+| --- | --- | --- |
+| Spring Boot 2 | 8 | `io.github.cyaquarius:just-test-boot2:1.2.15` |
+| Spring Boot 3 或 4 | 17 | `io.github.cyaquarius:just-test-boot3:1.2.15` |
 
 - 不要同时引入两个顶层 artifact。
 - 不要单独声明 `just-test-core`：它已 shade 进 boot JAR，Central 不上架。

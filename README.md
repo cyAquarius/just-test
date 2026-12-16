@@ -4,7 +4,7 @@
 
 Reusable Java test toolkit under the [Apache License 2.0](LICENSE).
 
-- Two product lines, one public API: Spring Boot 2 and Spring Boot 3 share `com.just.test` and the same core semantics.
+- Two coordinates, one public API: `just-test-boot2` is for Spring Boot 2, and `just-test-boot3` is for Spring Boot 3 and Spring Boot 4. They share `com.just.test` and the same core semantics. Choose the coordinate by the application's Spring Boot generation. The JDK is only a minimum.
 - Test scope only: repeatable setup, assertions, and test doubles.
 - It does not replace application design, production database compatibility testing, or concurrency control in application code.
 
@@ -16,15 +16,16 @@ Adopt in this order: [coordinates](#coordinates), [write a test](#write-a-test),
 
 Maven Central group is `io.github.cyaquarius`. The current released version is `1.2.15`.
 
-| | Boot 2 | Boot 3 |
+| | Boot 2 | Boot 3 and Boot 4 |
 | --- | --- | --- |
 | `artifactId` | `just-test-boot2` | `just-test-boot3` |
-| Java / Spring Boot | 8 / 2.7.18 | 17 / 3.5.16 |
+| Minimum Java | 8 | 17 |
+| CI baseline | Spring Boot 2.7.18 | Spring Boot 3.5.16, also verified on 4.2.0 |
 | Java package | `com.just.test` | `com.just.test` |
 | Released version | `1.2.15` | `1.2.15` |
 | Local install | `1.2.15` | `1.2.15` |
 
-Java 8 / Boot 2:
+Boot 2:
 
 ```xml
 <dependency>
@@ -35,7 +36,8 @@ Java 8 / Boot 2:
 </dependency>
 ```
 
-- Java 17 / Boot 3: use `just-test-boot3`. Do not depend on both top-level artifacts.
+- Boot 3 or Boot 4: use `just-test-boot3`. Do not depend on both top-level artifacts.
+- Choose by Spring Boot generation, not by JDK. A Boot 2 application on Java 17 still uses `just-test-boot2`. The coordinates stay `just-test-boot2` / `just-test-boot3` and are not renamed to jdk8 / jdk17.
 - Do not declare `just-test-core`. It is shaded into the boot JAR and has no Central coordinate of its own.
 - Central publishes only `just-test-boot2` and `just-test-boot3`.
 - A repository that already proxies Central only needs the dependency above.
@@ -48,9 +50,9 @@ Java 8 / Boot 2:
 
 ```mermaid
 flowchart TB
-  subgraph lines [Product lines]
-    boot2["just-test-boot2<br>Java 8, Boot 2.7.18"]
-    boot3["just-test-boot3<br>Java 17, Boot 3.5.16"]
+  subgraph coordinates [Coordinates]
+    boot2["just-test-boot2<br>Boot 2, Java 8 minimum"]
+    boot3["just-test-boot3<br>Boot 3 and 4, Java 17 minimum"]
   end
   subgraph run [One JustTest class]
     project["@JustTestProject"]
@@ -205,9 +207,9 @@ public void configureStaticMocks(CaseContext context, StaticMockContext mocks) {
 - Unstubbed static methods keep calling the real implementation.
 - Do not close the returned `MockedStatic`. JustTest closes every registration after user `@AfterEach`, on the original case thread.
 - Boot 2 uses Mockito 4. Static mocks and final-type mocks need the inline mock maker: put `mock-maker-inline` in `src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker`, or add the matching `mockito-inline`.
-- Boot 3 uses Mockito 5. Its default mock maker is inline. A consumer that overrides MockMaker still owns static and final mock support.
+- `just-test-boot3` uses Mockito 5 on Boot 3 and Boot 4. Its default mock maker is inline. A consumer that overrides MockMaker still owns static and final mock support.
 - JustTest does not select a MockMaker globally.
-- Boot 2's final-method guard runs when the Mockito version starts with `4.` and the current MockMaker is not treated as inline. Inline means the maker implements `InlineMockMaker`, or its class name contains `inline`. That class-name check can miss a custom MockMaker. A Boot 2 classpath that overrides Mockito with 2.x or 3.x leaves the guard inactive, so public or protected final instance methods can still run on the mock. JustTest does not probe MockMaker capabilities. On Boot 3, the inline mock maker can stub those final methods on the mock reached after the test field unwraps the Spring proxy. A business bean receives the class proxy, and a call to the same final method does not enter that mock.
+- Boot 2's final-method guard runs when the Mockito version starts with `4.` and the current MockMaker is not treated as inline. Inline means the maker implements `InlineMockMaker`, or its class name contains `inline`. That class-name check can miss a custom MockMaker. A Boot 2 classpath that overrides Mockito with 2.x or 3.x leaves the guard inactive, so public or protected final instance methods can still run on the mock. JustTest does not probe MockMaker capabilities. On `just-test-boot3`, Mockito 5's inline mock maker can stub those final methods on the mock reached after the test field unwraps the Spring proxy. A business bean receives the class proxy, and a call to the same final method does not enter that mock.
 
 <a id="case-directories"></a>
 
@@ -609,8 +611,8 @@ For every YAML case JustTest performs:
 
 | Component | `just-test-boot2` | `just-test-boot3` |
 | --- | --- | --- |
-| Java | 8 | 17 |
-| Spring Boot | 2.7.18 | 3.5.16 |
+| Minimum Java | 8 | 17 |
+| Spring Boot default build baseline | 2.7.18 | 3.5.16 |
 | Spring Framework | 5.3.31 | 6.2.19 |
 | JUnit Jupiter | 5.14.4 | 5.12.2 |
 | Mockito | 4.11.0 | 5.17.0 |
@@ -620,13 +622,14 @@ For every YAML case JustTest performs:
 | fastjson2 | 2.0.64 | 2.0.64 |
 | SLF4J | 1.7.36 | 2.0.18 |
 
-- The Boot 2 line retains the final 2.7.18 release and a real Java 8 baseline.
-- The Boot 3 line uses stable Boot 3.5.16 on Java 17 and does not move to Boot 4.
+- `just-test-boot2` keeps the final Boot 2 release, 2.7.18, and a Java 8 minimum.
+- The default build and Boot 3 verification baseline for `just-test-boot3` stays 3.5.16, with a Java 17 minimum. The MyBatis auto-configuration test fixture stays `mybatis-spring-boot-autoconfigure` 3.0.4.
+- CI also runs the same coordinate's contract tests and consumer smoke on Spring Boot 4.2.0. 4.2.0 is this repository's Boot 4 baseline and the current stable Spring Boot 4 on Maven Central. CI does not matrix 4.0, 4.1, and 4.2. That run uses Spring Framework 7.1.0, JUnit Jupiter 6.1.3, Mockito 5.24.0, H2 2.5.252, SnakeYAML 2.7, and SLF4J 2.0.20. MyBatis / mybatis-spring stay 3.5.19 / 3.0.6, and fastjson2 stays 2.0.64. Only the test fixture changes to `mybatis-spring-boot-autoconfigure` 4.1.0, because 3.0.4 calls `PropertyMapper.alwaysApplyingWhenNonNull()`, which Boot 4 removed. This does not replace the Boot 3 baseline and does not add a coordinate.
 - Versions come from the corresponding Spring Boot BOM except for MyBatis, mybatis-spring, fastjson2, Boot 2 Mockito / SnakeYAML, the Boot 2 `junit-bom` override (JUnit Jupiter 5.14.4), and build plugins.
 - Builds use Maven Compiler Plugin 3.15.0 and Surefire 3.5.6.
 - CI uses `actions/checkout@v7` and `actions/setup-java@v6`.
-- The matrix is the standalone build and validation baseline for both product lines.
-- CI also runs consumer smoke tests under the matching Spring Boot parent / BOM to cover a common application layout.
+- The table is the default build and validation baseline for each of the two coordinates. The Boot 4 numbers are the classpath of that same `just-test-boot3` verification, not a third coordinate.
+- CI also runs consumer smoke tests under the corresponding Spring Boot parent / BOM to cover a common application layout. The Boot 4 smoke project is `smoke-tests/boot4` and still depends on `just-test-boot3`.
 
 <a id="boundaries"></a>
 
@@ -687,7 +690,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - `ParallelFirstJustTest` and `ParallelSecondJustTest` (class-level overlap) run in `parallel-class-contract`.
 - The `default-test` execution still runs the other contract classes concurrently.
 - Leave the overlap classes in those executions. Moving them back into `default-test`, serializing their cases, weakening the overlap assertions, or only raising the barrier timeout leaves the same stall in place.
-- Closing the Spring context destroys `JustTestRoutingDataSource` with a 60-second `tryLock`. If a case lease still holds the lifecycle read lock, destroy logs `[JustTest] DESTROY TIMEOUT` at ERROR with the holding thread and `executionId`, then throws. On that context-close path, Spring Framework `DisposableBeanAdapter` (5.3.31 on Boot 2, 6.2.19 on Boot 3) catches `DisposableBean.destroy()` and logs `Invocation of destroy method failed on bean with name '...'` at WARN, so the suite does not fail. The ERROR line is the timeout signal. JustTest leaves Spring's destroy handling unchanged.
+- Closing the Spring context destroys `JustTestRoutingDataSource` with a 60-second `tryLock`. If a case lease still holds the lifecycle read lock, destroy logs `[JustTest] DESTROY TIMEOUT` at ERROR with the holding thread and `executionId`, then throws. On that context-close path, Spring Framework `DisposableBeanAdapter` (5.3.31 on the Boot 2 baseline, 6.2.19 on the Boot 3 baseline) catches `DisposableBean.destroy()` and logs `Invocation of destroy method failed on bean with name '...'` at WARN, so the suite does not fail. The ERROR line is the timeout signal. The Boot 4 CI baseline uses Spring Framework 7.1.0. JustTest does not change Spring's destroy handling.
 
 <a id="antipatterns"></a>
 
@@ -721,6 +724,7 @@ A parallel failure is not automatically a JustTest isolation failure; first insp
 
 The current Maven Central release is `1.2.15`. The rules above match that release.
 
+- **1.2.15** — A main-branch change after that release, not published on its own: the same `just-test-boot3` coordinate covers Spring Boot 3 and Spring Boot 4. CI keeps the Boot 3.5.16 baseline and MyBatis test fixture 3.0.4, and also verifies contract tests and consumer smoke on Spring Boot 4.2.0 with fixture `mybatis-spring-boot-autoconfigure` 4.1.0. There is no new Maven coordinate, and product code does not branch on Boot 4 at runtime.
 - **1.2.15** — A `[C]` field in `response.yaml` is valid only on an object that is a direct List element. A `[C]` on a root or nested object fails immediately. An assertion failure thrown by the test is not matched by `expect_exception.yaml`. When verification of a business exception fails, the original exception stays attached. [Issue #166](https://github.com/cyAquarius/just-test/issues/166).
 - **1.2.15** — `@JustTestProject` component scan skips test-only configuration under `basePackages`, the same way a Boot application does. Explicit imports and nested test configuration still apply. [Issue #167](https://github.com/cyAquarius/just-test/issues/167).
 - **1.2.15** — Published module `url` and `scm` stay at the repository root. The publish check rejects a staged POM whose `url` or `scm` points at a module directory. [Issue #168](https://github.com/cyAquarius/just-test/issues/168).
@@ -830,14 +834,14 @@ The current Maven Central release is `1.2.15`. The rules above match that releas
 - Stable public API, under `com.just.test`: `annotation` (`@JustTest`, `@JustTestProject`, `@CaseSource`, `@JustMock`, `@JustSpy`, `@BeforeCase`, `@ThreadScopedMock`), `CaseContext`, `JustTestLifecycle`, and `StaticMockContext`.
 - `JustTestMarker` and the Boot `JustTestClassValidationExtension` exist so `@JustTest` can register JUnit / Spring infrastructure. Do not depend on them directly.
 - Engine types live in `com.just.test.internal`. They are unsupported for consumers even when they remain public for JUnit or Spring registration.
-- When moving an application to Boot 3, migrate its Java EE types to Jakarta as required by Spring Boot 3.
+- When moving an application to Boot 3 or Boot 4, migrate its Java EE types to Jakarta as that Spring Boot generation requires. Boot 2 stays on javax.
 - Java SE `javax.sql.DataSource` is not part of that migration.
 
 <a id="build"></a>
 
 ## Build and verify
 
-An environment with only Java 8 can verify the Boot 2 line:
+An environment with only Java 8 can verify Boot 2:
 
 ```bash
 JAVA_HOME=/path/to/jdk8 PATH="$JAVA_HOME/bin:$PATH" \
@@ -846,7 +850,7 @@ JAVA_HOME=/path/to/jdk8 PATH="$JAVA_HOME/bin:$PATH" \
   mvn --batch-mode --no-transfer-progress -f smoke-tests/boot2/pom.xml clean test
 ```
 
-A Java 17 environment can verify the Boot 3 line:
+A Java 17 environment can verify the Boot 3 baseline:
 
 ```bash
 JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
@@ -855,8 +859,17 @@ JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
   mvn --batch-mode --no-transfer-progress -f smoke-tests/boot3/pom.xml clean test
 ```
 
-- Both product lines run the same contract suite from `src/contract-test`.
-- Each second command runs the matching project under `smoke-tests/`.
+The same `just-test-boot3` coordinate on Spring Boot 4.2.0:
+
+```bash
+JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
+  mvn --batch-mode --no-transfer-progress -pl just-test-boot3 -am -Pverify-spring-boot-4 clean install
+JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
+  mvn --batch-mode --no-transfer-progress -f smoke-tests/boot4/pom.xml clean test
+```
+
+- Both coordinates run the same contract suite from `src/contract-test`. The Boot 4 verification runs that same suite with a Spring Boot 4.2.0 classpath and MyBatis test fixture 4.1.0.
+- The second command for Boot 2 / Boot 3 runs the matching project under `smoke-tests/`. The second Boot 4 command runs `smoke-tests/boot4`, which still depends on `just-test-boot3`.
 - On Java 17, `mvn clean install` builds the entire reactor. It does not replace the real Java 8 verification above.
-- CI provides independent complete jobs for both JDKs, including consumer smoke tests.
+- CI runs independent jobs for Boot 2.7.18, Boot 3.5.16, and the same `just-test-boot3` artifact on Boot 4.2.0, including consumer smoke tests.
 - This repository contains reusable framework code and minimal demos only. Do not add product-specific packages, schemas, or tests.

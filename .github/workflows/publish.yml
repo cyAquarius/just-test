@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   verify:
-    name: 验证双产品线
+    name: 验证
     uses: ./.github/workflows/test.yml
 
   publish:
@@ -45,6 +45,7 @@ jobs:
             just-test-boot3/pom.xml
             smoke-tests/boot2/pom.xml
             smoke-tests/boot3/pom.xml
+            smoke-tests/boot4/pom.xml
           server-id: central
           server-username-env-var: CENTRAL_USERNAME
           server-password-env-var: CENTRAL_PASSWORD
