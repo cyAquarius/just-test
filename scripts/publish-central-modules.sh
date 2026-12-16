@@ -333,6 +333,11 @@ for module in just-test-boot2 just-test-boot3; do
   JAVA_HOME="${smoke_jdk}" PATH="${smoke_jdk}/bin:${PATH}" \
     "${mvn_cmd[@]}" -f "smoke-tests/${module#just-test-}/pom.xml" \
     -Dmaven.repo.local="${smoke_repo}" -Djust-test.version="${version}" clean test
+  if [[ "${module}" == "just-test-boot3" ]]; then
+    JAVA_HOME="${smoke_jdk}" PATH="${smoke_jdk}/bin:${PATH}" \
+      "${mvn_cmd[@]}" -f "smoke-tests/boot4/pom.xml" \
+      -Dmaven.repo.local="${smoke_repo}" -Djust-test.version="${version}" clean test
+  fi
 
   for f in \
       "${stage_dir}/${base}.pom" \

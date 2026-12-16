@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Fail the build when the Boot 2 and Boot 3 adapter copies drift.
+# Fail the build when the boot2 and boot3 adapter copies drift.
 # Issue #44 asked for a build-time diff. The copies stay separate.
+# The boot3 copy also serves Spring Boot 4. Do not add a third adapter tree.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

@@ -11,7 +11,7 @@
     <packaging>pom</packaging>
 
     <name>just-test parent</name>
-    <description>Parent and reactor for the JustTest Spring Boot 2 and Spring Boot 3 product lines.</description>
+    <description>Parent and reactor for just-test-boot2 (Spring Boot 2) and just-test-boot3 (Spring Boot 3 and 4).</description>
     <url>https://github.com/cyAquarius/just-test</url>
     <inceptionYear>2026</inceptionYear>
 
@@ -52,6 +52,13 @@
 
         <spring.boot2.version>2.7.18</spring.boot2.version>
         <spring.boot3.version>3.5.16</spring.boot3.version>
+        <!--
+          Boot 4 不是新坐标。默认构建仍用 spring.boot3.version。
+          just-test-boot3 的 verify-spring-boot-4 profile 才把 BOM 指到这里。
+          smoke-tests/boot4 的 parent 版本需与 spring.boot4.version 保持一致。
+        -->
+        <spring.boot4.version>4.2.0</spring.boot4.version>
+        <mybatis.autoconfigure.fixture.boot4.version>4.1.0</mybatis.autoconfigure.fixture.boot4.version>
         <spring.framework5.version>5.3.31</spring.framework5.version>
         <junit.core.version>5.9.3</junit.core.version>
         <junit.boot2.version>5.14.4</junit.boot2.version>

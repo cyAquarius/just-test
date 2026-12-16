@@ -4,7 +4,7 @@
 
 `just-test` 是可复用的 Java 测试工具库，采用 [Apache License 2.0](LICENSE)。
 
-- 两条产品线、同一套公开 API：Spring Boot 2 与 Spring Boot 3 共用 `com.just.test` 和核心语义。
+- 两个坐标、同一套公开 API：`just-test-boot2` 用于 Spring Boot 2，`just-test-boot3` 用于 Spring Boot 3 和 Spring Boot 4，共用 `com.just.test` 和核心语义。按使用方的 Spring Boot 代际选坐标。JDK 只是下限。
 - 只覆盖测试范围：可重复的准备、断言与替身。
 - 不替代业务架构、生产数据库兼容性验证，或业务代码的并发治理。
 
@@ -16,15 +16,16 @@
 
 Maven Central 的 group 为 `io.github.cyaquarius`。当前已发布版本为 `1.2.15`。
 
-| | Boot 2 | Boot 3 |
+| | Boot 2 | Boot 3 与 Boot 4 |
 | --- | --- | --- |
 | `artifactId` | `just-test-boot2` | `just-test-boot3` |
-| Java / Spring Boot | 8 / 2.7.18 | 17 / 3.5.16 |
+| 最低 Java | 8 | 17 |
+| CI 基线 | Spring Boot 2.7.18 | Spring Boot 3.5.16，另以 4.2.0 验证 |
 | Java 包名 | `com.just.test` | `com.just.test` |
 | 已发布版本 | `1.2.15` | `1.2.15` |
 | 本地安装 | `1.2.15` | `1.2.15` |
 
-Java 8 / Boot 2：
+Boot 2：
 
 ```xml
 <dependency>
@@ -35,7 +36,8 @@ Java 8 / Boot 2：
 </dependency>
 ```
 
-- Java 17 / Boot 3：把 `artifactId` 换成 `just-test-boot3`。不要同时引入两个顶层 artifact。
+- Boot 3 或 Boot 4：把 `artifactId` 换成 `just-test-boot3`。不要同时引入两个顶层 artifact。
+- 按 Spring Boot 代际选择，不要按 JDK 选择。Java 17 上的 Boot 2 仍用 `just-test-boot2`。坐标名保持 `just-test-boot2` / `just-test-boot3`，不改成 jdk8 / jdk17。
 - 不要单独声明 `just-test-core`。它已打进 boot JAR，没有独立的 Central 坐标。
 - Central **只发布** `just-test-boot2` 与 `just-test-boot3`。
 - 公司私服已代理 Central 时，只需上面的依赖声明。
@@ -48,9 +50,9 @@ Java 8 / Boot 2：
 
 ```mermaid
 flowchart TB
-  subgraph lines [产品线]
-    boot2["just-test-boot2<br>Java 8, Boot 2.7.18"]
-    boot3["just-test-boot3<br>Java 17, Boot 3.5.16"]
+  subgraph coordinates [坐标]
+    boot2["just-test-boot2<br>Boot 2，最低 Java 8"]
+    boot3["just-test-boot3<br>Boot 3 与 4，最低 Java 17"]
   end
   subgraph run [一个 JustTest 类]
     project["@JustTestProject"]
@@ -205,9 +207,9 @@ public void configureStaticMocks(CaseContext context, StaticMockContext mocks) {
 - 未 stub 的静态方法继续调用真实实现。
 - 不要手工关闭返回的 `MockedStatic`。JustTest 在用户 `@AfterEach` 之后，于原 case 线程关闭全部注册。
 - Boot 2 使用 Mockito 4。静态 Mock 或 final 类型 Mock 需要 inline mock maker：在 `src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker` 写入 `mock-maker-inline`，或引入版本一致的 `mockito-inline`。
-- Boot 3 使用 Mockito 5，默认 mock maker 已是 inline。消费工程若覆盖了 MockMaker，仍需自行保证静态 / final Mock。
+- `just-test-boot3` 在 Boot 3 与 Boot 4 上使用 Mockito 5，默认 mock maker 已是 inline。消费工程若覆盖了 MockMaker，仍需自行保证静态 / final Mock。
 - JustTest 不会全局指定 MockMaker。
-- Boot 2 的 final 方法守卫只在 Mockito 版本以 `4.` 开头、且当前 MockMaker 未被当成 inline 时执行。实现 `InlineMockMaker`，或类名包含 `inline`，会被当成 inline。类名这条约定可能漏掉自定义 MockMaker。Boot 2 的 classpath 若把 Mockito 覆盖成 2.x 或 3.x，守卫不会运行，public / protected 的 final 实例方法仍可能在 mock 上执行。JustTest 不探测 MockMaker 能力。Boot 3 的 inline MockMaker 可以在测试字段解开代理后拿到的 mock 上 stub 这些 final 方法。业务 Bean 注入的是 Spring 类代理，调用同一 final 方法时不会进入该 mock。
+- Boot 2 的 final 方法守卫只在 Mockito 版本以 `4.` 开头、且当前 MockMaker 未被当成 inline 时执行。实现 `InlineMockMaker`，或类名包含 `inline`，会被当成 inline。类名这条约定可能漏掉自定义 MockMaker。Boot 2 的 classpath 若把 Mockito 覆盖成 2.x 或 3.x，守卫不会运行，public / protected 的 final 实例方法仍可能在 mock 上执行。JustTest 不探测 MockMaker 能力。`just-test-boot3` 上 Mockito 5 的 inline MockMaker 可以在测试字段解开代理后拿到的 mock 上 stub 这些 final 方法。业务 Bean 注入的是 Spring 类代理，调用同一 final 方法时不会进入该 mock。
 
 <a id="case-directories"></a>
 
@@ -609,8 +611,8 @@ sequenceDiagram
 
 | 组件 | `just-test-boot2` | `just-test-boot3` |
 | --- | --- | --- |
-| Java | 8 | 17 |
-| Spring Boot | 2.7.18 | 3.5.16 |
+| 最低 Java | 8 | 17 |
+| Spring Boot 默认构建基线 | 2.7.18 | 3.5.16 |
 | Spring Framework | 5.3.31 | 6.2.19 |
 | JUnit Jupiter | 5.14.4 | 5.12.2 |
 | Mockito | 4.11.0 | 5.17.0 |
@@ -620,13 +622,14 @@ sequenceDiagram
 | fastjson2 | 2.0.64 | 2.0.64 |
 | SLF4J | 1.7.36 | 2.0.18 |
 
-- Boot 2 线保留最后一个正式版本 2.7.18，以及真实的 Java 8 基线。
-- Boot 3 线使用仍属 Boot 3、基于 Java 17 的稳定版本 3.5.16，不升级到 Boot 4。
+- `just-test-boot2` 保留 Boot 2 的最后一个正式版本 2.7.18，最低 Java 8。
+- `just-test-boot3` 的默认构建和 Boot 3 验证基线仍是 3.5.16，最低 Java 17。MyBatis 自动配置测试夹具仍是 `mybatis-spring-boot-autoconfigure` 3.0.4。
+- 同一坐标在 CI 上另用 Spring Boot 4.2.0 跑契约测试和消费烟测。4.2.0 是本仓库的 Boot 4 基线，也是当前 Maven Central 上的 Spring Boot 4 稳定版；不把 4.0、4.1、4.2 铺成矩阵。这次验证使用 Spring Framework 7.1.0、JUnit Jupiter 6.1.3、Mockito 5.24.0、H2 2.5.252、SnakeYAML 2.7、SLF4J 2.0.20。MyBatis / mybatis-spring 仍是 3.5.19 / 3.0.6，fastjson2 仍是 2.0.64。只有测试夹具换成 `mybatis-spring-boot-autoconfigure` 4.1.0，因为 3.0.4 调用了 Boot 4 已删除的 `PropertyMapper.alwaysApplyingWhenNonNull()`。这不替换 Boot 3 基线，也不新增坐标。
 - 除 MyBatis、mybatis-spring、fastjson2、Boot 2 的 Mockito / SnakeYAML、Boot 2 的 `junit-bom` 覆盖（JUnit Jupiter 5.14.4）和构建插件外，版本由对应 Spring Boot BOM 管理。
 - 构建使用 Maven Compiler Plugin 3.15.0 和 Surefire 3.5.6。
 - CI 使用 `actions/checkout@v7` 与 `actions/setup-java@v6`。
-- 上表是两条产品线独立构建和验证时的基线。
-- CI 还会在匹配的 Spring Boot parent / BOM 下跑消费烟测，覆盖常见业务工程结构。
+- 上表是两个坐标各自默认构建和验证时的基线。Boot 4 数字是同一次 `just-test-boot3` 验证的 classpath，不是第三个坐标。
+- CI 还会在对应的 Spring Boot parent / BOM 下跑消费烟测，覆盖常见业务工程结构。Boot 4 烟测在 `smoke-tests/boot4`，依赖仍是 `just-test-boot3`。
 
 <a id="boundaries"></a>
 
@@ -687,7 +690,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - `ParallelFirstJustTest` 与 `ParallelSecondJustTest`（类间重叠）跑在 `parallel-class-contract`。
 - `default-test` 仍并发运行其余契约类。
 - 这些重叠类留在各自的 execution。放回 `default-test`、把 case 改成串行、放宽重叠断言，或只加大屏障超时，都解决不了同一处调度停滞。
-- Spring 上下文关闭时会销毁 `JustTestRoutingDataSource`，销毁使用 60 秒 `tryLock`。若 case 租约仍占着生命周期读锁，销毁会先打 ERROR 日志 `[JustTest] DESTROY TIMEOUT`（含持锁线程和 `executionId`），再抛出异常。在这条真实的上下文关闭路径上，Spring Framework 的 `DisposableBeanAdapter`（Boot 2 为 5.3.31，Boot 3 为 6.2.19）会接住 `DisposableBean.destroy()`，并把 `Invocation of destroy method failed on bean with name '...'` 记成 WARN，套件不会因此失败。这条 ERROR 才是超时信号。JustTest 不改变 Spring 的这一处理。
+- Spring 上下文关闭时会销毁 `JustTestRoutingDataSource`，销毁使用 60 秒 `tryLock`。若 case 租约仍占着生命周期读锁，销毁会先打 ERROR 日志 `[JustTest] DESTROY TIMEOUT`（含持锁线程和 `executionId`），再抛出异常。在这条真实的上下文关闭路径上，Spring Framework 的 `DisposableBeanAdapter`（Boot 2 基线为 5.3.31，Boot 3 基线为 6.2.19）会接住 `DisposableBean.destroy()`，并把 `Invocation of destroy method failed on bean with name '...'` 记成 WARN，套件不会因此失败。这条 ERROR 才是超时信号。Boot 4 CI 基线的 Spring Framework 是 7.1.0。JustTest 不改变 Spring 的销毁处理。
 
 <a id="antipatterns"></a>
 
@@ -721,6 +724,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 当前 Maven Central 发布版本是 `1.2.15`。上面的规则对应该版本。
 
+- **1.2.15** — 发布之后的 main 改动，尚未单独发布：`just-test-boot3` 这一个坐标覆盖 Spring Boot 3 与 Spring Boot 4。CI 在保留 Boot 3.5.16 和 MyBatis 测试夹具 3.0.4 的同时，用 Spring Boot 4.2.0 与夹具 `mybatis-spring-boot-autoconfigure` 4.1.0 验证契约测试和消费烟测。没有新的 Maven 坐标，产品代码也不按 Boot 4 做运行时分支。
 - **1.2.15** — `response.yaml` 的 `[C]` 只写在作为 List 直接元素的对象上。根对象或嵌套对象上的 `[C]` 会立即失败。测试方法抛出的断言失败不会被 `expect_exception.yaml` 匹配。业务异常校验失败时保留原始异常。[Issue #166](https://github.com/cyAquarius/just-test/issues/166)。
 - **1.2.15** — `@JustTestProject` 的组件扫描不再纳入 `basePackages` 下的测试专用配置，与 Boot 应用一致。显式导入和嵌套的测试配置仍然生效。[Issue #167](https://github.com/cyAquarius/just-test/issues/167)。
 - **1.2.15** — 发布模块的 `url` 与 `scm` 保持仓库根地址。暂存 POM 的 `url` 或 `scm` 若指向模块目录，发布检查会失败。[Issue #168](https://github.com/cyAquarius/just-test/issues/168)。
@@ -830,7 +834,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 - 稳定公开 API 位于 `com.just.test`：`annotation`（`@JustTest`、`@JustTestProject`、`@CaseSource`、`@JustMock`、`@JustSpy`、`@BeforeCase`、`@ThreadScopedMock`）、`CaseContext`、`JustTestLifecycle`、`StaticMockContext`。
 - `JustTestMarker` 与 Boot 模块的 `JustTestClassValidationExtension` 只供 `@JustTest` 注册 JUnit / Spring 基础设施。不要直接依赖。
 - 引擎类型在 `com.just.test.internal`。即便因 JUnit 或 Spring 注册而保持 public，也不对消费方提供兼容承诺。
-- 迁移到 Boot 3 时，消费工程自己的 Java EE 类型仍需按 Spring Boot 3 的要求迁到 Jakarta。
+- 迁移到 Boot 3 或 Boot 4 时，消费工程自己的 Java EE 类型仍需按该代 Spring Boot 的要求迁到 Jakarta。Boot 2 仍是 javax。
 - Java SE 的 `javax.sql.DataSource` 不属于这次 Jakarta 迁移。
 
 <a id="build"></a>
@@ -846,7 +850,7 @@ JAVA_HOME=/path/to/jdk8 PATH="$JAVA_HOME/bin:$PATH" \
   mvn --batch-mode --no-transfer-progress -f smoke-tests/boot2/pom.xml clean test
 ```
 
-Java 17 环境可以单独验证 Boot 3：
+Java 17 环境可以单独验证 Boot 3 基线：
 
 ```bash
 JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
@@ -855,8 +859,17 @@ JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
   mvn --batch-mode --no-transfer-progress -f smoke-tests/boot3/pom.xml clean test
 ```
 
-- 两条产品线都执行同一份 `src/contract-test` 契约测试。
-- 各自的第二条命令跑 `smoke-tests/` 下对应工程。
+同一 `just-test-boot3` 在 Spring Boot 4.2.0 上的验证：
+
+```bash
+JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
+  mvn --batch-mode --no-transfer-progress -pl just-test-boot3 -am -Pverify-spring-boot-4 clean install
+JAVA_HOME=/path/to/jdk17 PATH="$JAVA_HOME/bin:$PATH" \
+  mvn --batch-mode --no-transfer-progress -f smoke-tests/boot4/pom.xml clean test
+```
+
+- 两个坐标执行同一份 `src/contract-test` 契约测试。Boot 4 验证也跑这一份，只是 classpath 换成 Spring Boot 4.2.0，并把 MyBatis 测试夹具换成 4.1.0。
+- Boot 2 / Boot 3 的第二条命令跑 `smoke-tests/` 下对应工程。Boot 4 的第二条命令跑 `smoke-tests/boot4`，依赖仍是 `just-test-boot3`。
 - Java 17 下的 `mvn clean install` 可以构建整个 reactor，但不能替代上面的真实 Java 8 验证。
-- CI 为两个 JDK 提供独立完整 Job，并跑消费烟测。
+- CI 为 Boot 2.7.18、Boot 3.5.16，以及同一 `just-test-boot3` 在 Boot 4.2.0 上的验证提供独立 Job，并跑消费烟测。
 - 仓库只包含可复用框架代码和最小演示。不要加入具体业务包、业务表结构或业务测试。
