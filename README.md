@@ -14,15 +14,15 @@ Adopt in this order: [coordinates](#coordinates), [write a test](#write-a-test),
 
 ## Coordinates
 
-Maven Central group is `io.github.cyaquarius`. The current released version is `1.2.14`.
+Maven Central group is `io.github.cyaquarius`. The current released version is `1.2.15`.
 
 | | Boot 2 | Boot 3 |
 | --- | --- | --- |
 | `artifactId` | `just-test-boot2` | `just-test-boot3` |
 | Java / Spring Boot | 8 / 2.7.18 | 17 / 3.5.16 |
 | Java package | `com.just.test` | `com.just.test` |
-| Released version | `1.2.14` | `1.2.14` |
-| Upcoming / local install | `1.2.15` | `1.2.15` |
+| Released version | `1.2.15` | `1.2.15` |
+| Local install | `1.2.15` | `1.2.15` |
 
 Java 8 / Boot 2:
 
@@ -30,7 +30,7 @@ Java 8 / Boot 2:
 <dependency>
     <groupId>io.github.cyaquarius</groupId>
     <artifactId>just-test-boot2</artifactId>
-    <version>1.2.14</version>
+    <version>1.2.15</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -40,7 +40,7 @@ Java 8 / Boot 2:
 - Central publishes only `just-test-boot2` and `just-test-boot3`.
 - A repository that already proxies Central only needs the dependency above.
 - Without Central access, proxy Central, or upload the boot2 / boot3 artifacts to a private release repository and keep group `io.github.cyaquarius`.
-- `mvn install` from this repository is for local development and installs upcoming `1.2.15`. Release history: [changelog](#changelog). Library baseline: [compatibility](#compatibility).
+- `mvn install` from this repository is for local development and installs `1.2.15`, the same version now published on Maven Central. Release history: [changelog](#changelog). Library baseline: [compatibility](#compatibility).
 
 <a id="capabilities"></a>
 
@@ -719,32 +719,32 @@ A parallel failure is not automatically a JustTest isolation failure; first insp
 
 ## Changelog
 
-The current Maven Central release is `1.2.14`. The rules above match that release, plus the upcoming 1.2.15 items in the changelog.
+The current Maven Central release is `1.2.15`. The rules above match that release.
 
-- **1.2.15** (upcoming) — A `[C]` field in `response.yaml` is valid only on an object that is a direct List element. A `[C]` on a root or nested object fails immediately. An assertion failure thrown by the test is not matched by `expect_exception.yaml`. When verification of a business exception fails, the original exception stays attached. [Issue #166](https://github.com/cyAquarius/just-test/issues/166).
-- **1.2.15** (upcoming) — `@JustTestProject` component scan skips test-only configuration under `basePackages`, the same way a Boot application does. Explicit imports and nested test configuration still apply. [Issue #167](https://github.com/cyAquarius/just-test/issues/167).
-- **1.2.15** (upcoming) — Published module `url` and `scm` stay at the repository root. The publish check rejects a staged POM whose `url` or `scm` points at a module directory. [Issue #168](https://github.com/cyAquarius/just-test/issues/168).
-- **1.2.15** (upcoming) — Document that schema cloning is disabled with the JVM system property `-Djusttest.schema.clone=false`. [Issue #169](https://github.com/cyAquarius/just-test/issues/169).
-- **1.2.15** (upcoming) — Nested lists in `response.yaml` compare as lists, and `[C]` is valid on a direct element of an inner list. `[J]` accepts JSON text, UTF-8 bytes, Clob values, and Map, List, or ordinary objects. [Issue #171](https://github.com/cyAquarius/just-test/issues/171).
-- **1.2.15** (upcoming) — `IF(...)` and `DATE_FORMAT(...)` are rewritten for both an application-declared MyBatis factory and a factory created by auto-configuration. [Issue #172](https://github.com/cyAquarius/just-test/issues/172).
-- **1.2.15** (upcoming) — A `response.yaml` field expected to be null must be present. A missing field fails; `[N]` still skips that field. A present null passes. [Issue #173](https://github.com/cyAquarius/just-test/issues/173).
-- **1.2.15** (upcoming) — When component scan excludes a thread-scoped mock, or uses a custom filter that cannot be reproduced reliably, `@JustMock` stays in the context cache key. [Issue #174](https://github.com/cyAquarius/just-test/issues/174).
-- **1.2.15** (upcoming) — A configuration error from the built-in exception, result, or database verifier stays the primary failure and keeps the original case exception. [Issue #175](https://github.com/cyAquarius/just-test/issues/175).
-- **1.2.15** (upcoming) — A null field on a returned object stays present during result comparison, including null fields on list elements. `[J]` keeps that null when the actual value is an object. A map missing the key still fails with `missing field`. [Issue #177](https://github.com/cyAquarius/just-test/issues/177).
-- **1.2.15** (upcoming) — `[J]` compares objects nested in a List or Map as JSON, so a list or map of DTOs matches the same structure as a top-level object. A List or Map of JSON values still matches. [Issue #179](https://github.com/cyAquarius/just-test/issues/179).
-- **1.2.15** (upcoming) — `CaseContext.getMap` throws when the value exists and is not a Map. A missing key or a null value still returns an empty Map. [Issue #182](https://github.com/cyAquarius/just-test/issues/182).
-- **1.2.15** (upcoming) — `mapperPackages` supplies a `SqlSessionFactory` when MyBatis auto-configuration is on the classpath but not registered, including after `excludeAutoConfiguration`. An existing factory still wins. [Issue #183](https://github.com/cyAquarius/just-test/issues/183).
-- **1.2.15** (upcoming) — A composed `@JustTest` annotation is not treated as a second `@BootstrapWith`. A direct `@BootstrapWith`, or a composition that brings a different bootstrapper, still fails. [Issue #184](https://github.com/cyAquarius/just-test/issues/184).
-- **1.2.15** (upcoming) — Double-quoted literals are also rewritten for `LIKE`, `NOT LIKE`, `REGEXP`, `RLIKE`, their `NOT` forms, and `IN` / `NOT IN` lists. Quoted identifiers and `BETWEEN` stay unchanged. [Issue #185](https://github.com/cyAquarius/just-test/issues/185).
-- **1.2.15** (upcoming) — The cleaned DDL cache key includes resolved resource URLs, so two ClassLoaders can load the same path with different contents. The same URL still hits. [Issue #186](https://github.com/cyAquarius/just-test/issues/186).
-- **1.2.15** (upcoming) — The JDK toolchain release-gate matrix resolves Maven home and compiles its checker once, so a default build does not start a Maven JVM for every matrix row. [Issue #187](https://github.com/cyAquarius/just-test/issues/187).
-- **1.2.15** (upcoming) — YAML keys that collide after normalization fail. An empty `expect.yaml` row, or a row with no `[C]` / `[CN]` and no assertable field, fails fast. Asserting no row still uses `[CN]`. [Issue #188](https://github.com/cyAquarius/just-test/issues/188).
-- **1.2.15** (upcoming) — `[J]` throws a clear error when the actual Map, List, or object contains a circular reference. A shared subtree that is not a cycle still compares as usual. [Issue #190](https://github.com/cyAquarius/just-test/issues/190).
-- **1.2.15** (upcoming) — A `CaseContext` parameter conversion failure is not treated as the business exception declared in `expect_exception.yaml`. The failure is still an `IllegalArgumentException`, and the case fails with that exception.
-- **1.2.15** (upcoming) — A `response.yaml` of `null` or `~` asserts a null result. A missing file still skips result verification. An empty file, or a file with only comments, is a configuration error.
-- **1.2.15** (upcoming) — `autoMockFeignClients` replaces only the target Feign interface. A plain sub-interface, or another bean that occupies the default name, is left in place; a name clash fails startup.
-- **1.2.15** (upcoming) — `expect_exception.yaml` allows one message condition. A YAML List or Map used as a `[J]` expectation is compared as JSON, not through the collection's `toString()`. A circular YAML alias fails with the resource path. `[J]` reports a circular reference when the expectation is null and the actual value cycles.
-- **1.2.15** (upcoming) — A `@JustMock` with `@Qualifier` on `@JustTestProject` stays in the context cache key. When `afterExecute` and an assumption both fail, the assertion outranks the abort. Double-quoted column names inside an `IN` or `NOT IN` subquery are left unchanged.
+- **1.2.15** — A `[C]` field in `response.yaml` is valid only on an object that is a direct List element. A `[C]` on a root or nested object fails immediately. An assertion failure thrown by the test is not matched by `expect_exception.yaml`. When verification of a business exception fails, the original exception stays attached. [Issue #166](https://github.com/cyAquarius/just-test/issues/166).
+- **1.2.15** — `@JustTestProject` component scan skips test-only configuration under `basePackages`, the same way a Boot application does. Explicit imports and nested test configuration still apply. [Issue #167](https://github.com/cyAquarius/just-test/issues/167).
+- **1.2.15** — Published module `url` and `scm` stay at the repository root. The publish check rejects a staged POM whose `url` or `scm` points at a module directory. [Issue #168](https://github.com/cyAquarius/just-test/issues/168).
+- **1.2.15** — Document that schema cloning is disabled with the JVM system property `-Djusttest.schema.clone=false`. [Issue #169](https://github.com/cyAquarius/just-test/issues/169).
+- **1.2.15** — Nested lists in `response.yaml` compare as lists, and `[C]` is valid on a direct element of an inner list. `[J]` accepts JSON text, UTF-8 bytes, Clob values, and Map, List, or ordinary objects. [Issue #171](https://github.com/cyAquarius/just-test/issues/171).
+- **1.2.15** — `IF(...)` and `DATE_FORMAT(...)` are rewritten for both an application-declared MyBatis factory and a factory created by auto-configuration. [Issue #172](https://github.com/cyAquarius/just-test/issues/172).
+- **1.2.15** — A `response.yaml` field expected to be null must be present. A missing field fails; `[N]` still skips that field. A present null passes. [Issue #173](https://github.com/cyAquarius/just-test/issues/173).
+- **1.2.15** — When component scan excludes a thread-scoped mock, or uses a custom filter that cannot be reproduced reliably, `@JustMock` stays in the context cache key. [Issue #174](https://github.com/cyAquarius/just-test/issues/174).
+- **1.2.15** — A configuration error from the built-in exception, result, or database verifier stays the primary failure and keeps the original case exception. [Issue #175](https://github.com/cyAquarius/just-test/issues/175).
+- **1.2.15** — A null field on a returned object stays present during result comparison, including null fields on list elements. `[J]` keeps that null when the actual value is an object. A map missing the key still fails with `missing field`. [Issue #177](https://github.com/cyAquarius/just-test/issues/177).
+- **1.2.15** — `[J]` compares objects nested in a List or Map as JSON, so a list or map of DTOs matches the same structure as a top-level object. A List or Map of JSON values still matches. [Issue #179](https://github.com/cyAquarius/just-test/issues/179).
+- **1.2.15** — `CaseContext.getMap` throws when the value exists and is not a Map. A missing key or a null value still returns an empty Map. [Issue #182](https://github.com/cyAquarius/just-test/issues/182).
+- **1.2.15** — `mapperPackages` supplies a `SqlSessionFactory` when MyBatis auto-configuration is on the classpath but not registered, including after `excludeAutoConfiguration`. An existing factory still wins. [Issue #183](https://github.com/cyAquarius/just-test/issues/183).
+- **1.2.15** — A composed `@JustTest` annotation is not treated as a second `@BootstrapWith`. A direct `@BootstrapWith`, or a composition that brings a different bootstrapper, still fails. [Issue #184](https://github.com/cyAquarius/just-test/issues/184).
+- **1.2.15** — Double-quoted literals are also rewritten for `LIKE`, `NOT LIKE`, `REGEXP`, `RLIKE`, their `NOT` forms, and `IN` / `NOT IN` lists. Quoted identifiers and `BETWEEN` stay unchanged. [Issue #185](https://github.com/cyAquarius/just-test/issues/185).
+- **1.2.15** — The cleaned DDL cache key includes resolved resource URLs, so two ClassLoaders can load the same path with different contents. The same URL still hits. [Issue #186](https://github.com/cyAquarius/just-test/issues/186).
+- **1.2.15** — The JDK toolchain release-gate matrix resolves Maven home and compiles its checker once, so a default build does not start a Maven JVM for every matrix row. [Issue #187](https://github.com/cyAquarius/just-test/issues/187).
+- **1.2.15** — YAML keys that collide after normalization fail. An empty `expect.yaml` row, or a row with no `[C]` / `[CN]` and no assertable field, fails fast. Asserting no row still uses `[CN]`. [Issue #188](https://github.com/cyAquarius/just-test/issues/188).
+- **1.2.15** — `[J]` throws a clear error when the actual Map, List, or object contains a circular reference. A shared subtree that is not a cycle still compares as usual. [Issue #190](https://github.com/cyAquarius/just-test/issues/190).
+- **1.2.15** — A `CaseContext` parameter conversion failure is not treated as the business exception declared in `expect_exception.yaml`. The failure is still an `IllegalArgumentException`, and the case fails with that exception.
+- **1.2.15** — A `response.yaml` of `null` or `~` asserts a null result. A missing file still skips result verification. An empty file, or a file with only comments, is a configuration error.
+- **1.2.15** — `autoMockFeignClients` replaces only the target Feign interface. A plain sub-interface, or another bean that occupies the default name, is left in place; a name clash fails startup.
+- **1.2.15** — `expect_exception.yaml` allows one message condition. A YAML List or Map used as a `[J]` expectation is compared as JSON, not through the collection's `toString()`. A circular YAML alias fails with the resource path. `[J]` reports a circular reference when the expectation is null and the actual value cycles.
+- **1.2.15** — A `@JustMock` with `@Qualifier` on `@JustTestProject` stays in the context cache key. When `afterExecute` and an assumption both fail, the assertion outranks the abort. Double-quoted column names inside an `IN` or `NOT IN` subquery are left unchanged.
 
 - **1.2.14** — Thread-scoped spies and real-bean intercepts keep Spring lifecycle callbacks on the real singleton’s own lifecycle. ThreadScope supports nested bean creation. [Issue #156](https://github.com/cyAquarius/just-test/issues/156).
 - **1.2.14** — Context caching distinguishes generic spy fields and preserves named and aliased thread-scoped bindings. Mock and spy definitions retain factory-method qualifiers. [Issue #157](https://github.com/cyAquarius/just-test/issues/157).
