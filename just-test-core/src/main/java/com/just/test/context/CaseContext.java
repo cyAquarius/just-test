@@ -98,6 +98,8 @@ public class CaseContext {
      * </pre>
      *
      * <p>支持元素类型：Long、Integer、String、BigDecimal、Java Bean（Map → Fastjson 转换）。</p>
+     *
+     * <p>key 不存在或值为 null 时返回空列表。</p>
      */
     @SuppressWarnings("unchecked")
     public <T> List<T> getList(String key, Class<T> elementType) {
