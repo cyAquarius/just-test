@@ -13,8 +13,9 @@ import java.util.stream.Collectors;
 /**
  * Case 运行时上下文，承载单个测试 case 的输入参数、执行结果和异常。
  *
- * <p>由 {@code @CaseSource} 为每个 invocation 创建，框架将其注入测试方法及标准
- * JUnit 生命周期方法，并在执行过程中填充结果和异常。</p>
+ * <p>由 {@code @CaseSource} 为每个 invocation 创建，框架将其注入每个 case 的测试方法，
+ * 以及按用例执行的生命周期方法，并在执行过程中填充结果和异常。
+ * {@code @BeforeAll} / {@code @AfterAll} 不能使用。</p>
  *
  * <p>{@link #toString()} 返回 caseName；JUnit invocation 也使用 caseName 作为显示名。</p>
  */
@@ -98,6 +99,8 @@ public class CaseContext {
      * </pre>
      *
      * <p>支持元素类型：Long、Integer、String、BigDecimal、Java Bean（Map → Fastjson 转换）。</p>
+     *
+     * <p>key 不存在或值为 null 时返回空列表。</p>
      */
     @SuppressWarnings("unchecked")
     public <T> List<T> getList(String key, Class<T> elementType) {

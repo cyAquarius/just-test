@@ -340,7 +340,7 @@ src/test/java/com/example/justtest/order/
 ### `@CaseSource`
 
 - 发现 YAML 用例，并为每个 case 创建一次完整的 JUnit test-template invocation。
-- 测试方法与标准单测生命周期方法都可以使用 `CaseContext`。
+- 每个 case 的测试方法，以及按用例执行的生命周期方法，可以使用 `CaseContext`。`@BeforeAll` / `@AfterAll` 不能使用。
 - `@CaseSource` 本身就是测试注解。不要再与其他 JUnit 测试注解组合。
 - 目录规则见 [case 目录](#case-directories)。步骤见[生命周期](#lifecycle)。
 
@@ -725,6 +725,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 当前 Maven Central 发布版本是 `1.2.15`。上面的规则对应该版本。
 
+- **1.2.15** — 发布之后的 main 改动，尚未单独发布：数据库校验失败时的表快照写明展示的是最多前 10 行，不是表的总行数。中文 `@CaseSource` 说明与 `CaseContext` 类注释都与英文范围对齐：框架将其注入每个 case 的测试方法，以及按用例执行的生命周期方法，`@BeforeAll` / `@AfterAll` 不能使用。`CaseContext.getList` 的 javadoc 写明 key 缺失或值为 null 时返回空列表。版本仍是 1.2.15。
 - **1.2.15** — 发布之后的 main 改动，尚未单独发布：把各坐标线仍写死、且该线还能适配的依赖升到 Maven Central 上的最新稳定版。Boot 2 的 JUnit Jupiter 5.14.4 → 5.14.5（5.x 最新补丁，类文件仍是 Java 8）。MyBatis 3.5.19 → 3.5.20（类文件仍是 Java 8）。fastjson2 2.0.64 → 2.0.66（编译目标仍是 Java 8）。`just-test-boot3` 默认测试夹具 `mybatis-spring-boot-autoconfigure` 3.0.4 → 3.0.5。Boot 4 验证夹具仍是 4.1.0。没有新坐标，just-test 自身版本仍是 1.2.15。
 - **1.2.15** — 发布之后的 main 文档改动，尚未单独发布：Boot 4 项目如果使用 MyBatis Spring Boot starter（`mybatis-spring-boot-starter`），使用 4.x。3.x 是给 Boot 3 的。
 - **1.2.15** — 发布之后的 main 改动，尚未单独发布：`just-test-boot3` 这一个坐标覆盖 Spring Boot 3 与 Spring Boot 4。CI 在保留 Boot 3.5.16 和 MyBatis 测试夹具 3.0.5 的同时，用 Spring Boot 4.2.0 与夹具 `mybatis-spring-boot-autoconfigure` 4.1.0 验证契约测试和消费烟测。没有新的 Maven 坐标，产品代码也不按 Boot 4 做运行时分支。

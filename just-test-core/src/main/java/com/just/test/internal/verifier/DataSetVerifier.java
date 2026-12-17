@@ -261,7 +261,9 @@ public class DataSetVerifier {
             if (allRows.isEmpty()) {
                 failures.add(String.format("  [snapshot] %s is EMPTY", tableName));
             } else {
-                failures.add(String.format("  [snapshot] %s has %d row(s):", tableName, allRows.size()));
+                failures.add(String.format(
+                        "  [snapshot] %s shows at most the first 10 rows (%d shown, not the total row count):",
+                        tableName, allRows.size()));
                 for (int i = 0; i < allRows.size(); i++) {
                     failures.add(String.format("    row[%d]: %s", i, allRows.get(i)));
                 }
