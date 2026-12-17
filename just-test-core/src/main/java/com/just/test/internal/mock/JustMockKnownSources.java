@@ -77,6 +77,20 @@ final class JustMockKnownSources {
     private static final Map<String, JustMockKnownSources> CACHE =
             new ConcurrentHashMap<String, JustMockKnownSources>();
 
+    /**
+     * 同一 ClassLoader、同一包向上查找 {@code @SpringBootConfiguration} 的结果。
+     * 键持有 ClassLoader 引用，相等用 {@code ==}；{@code identityHashCode} 只用来分桶，
+     * 避免两个 loader 哈希碰撞后被当成同一个。
+     * 找到唯一启动类、沿包向上找不到、同一层有多个因而返回 null，都是确定结果，可以缓存。
+     * 列目录的 {@link IOException} 不缓存，否则一次读失败会让后面的查找一直当成没有启动类。
+     * 只放在当前 JVM 的内存里。确定结果在这次进程里保持有效，不为 ClassLoader 回收再做失效。
+     */
+    private static final Map<BootConfigurationCacheKey, Object> BOOT_CONFIGURATION_CACHE =
+            new ConcurrentHashMap<BootConfigurationCacheKey, Object>();
+
+    /** 确定没有启动类。{@link ConcurrentHashMap} 不能存 null。 */
+    private static final Object NO_BOOT_CONFIGURATION = new Object();
+
     private final List<BeanCandidate> beans;
     private final Set<Class<?>> feignTypes;
     private final boolean scanUncertain;
@@ -234,48 +248,104 @@ final class JustMockKnownSources {
 
     static Class<?> findBootConfiguration(Class<?> testClass) {
         String packageName = ClassUtils.getPackageName(testClass);
+        if (packageName == null || packageName.isEmpty()) {
+            return null;
+        }
+        return findBootConfiguration(packageName, testClass.getClassLoader());
+    }
+
+    /**
+     * 从 {@code packageName} 这一层向上找唯一的 {@code @SpringBootConfiguration}。
+     * 每一层的结果只取决于包名和 ClassLoader，所以命中过的层可以直接复用，
+     * 子包不用再把共同的父包目录列一遍。
+     */
+    private static Class<?> findBootConfiguration(String packageName, ClassLoader classLoader) {
+        BootResolution cached = readBootConfigurationCache(classLoader, packageName);
+        if (cached != null) {
+            return cached.type;
+        }
         PathMatchingResourcePatternResolver resolver =
-                new PathMatchingResourcePatternResolver(testClass.getClassLoader());
+                new PathMatchingResourcePatternResolver(classLoader);
         CachingMetadataReaderFactory factory = new CachingMetadataReaderFactory(resolver);
-        while (packageName != null && !packageName.isEmpty()) {
-            String pattern = ResourcePatternResolver.CLASSPATH_ALL_URL_PREFIX
-                    + ClassUtils.convertClassNameToResourcePath(packageName) + "/*.class";
-            Resource[] resources;
-            try {
-                resources = resolver.getResources(pattern);
-            } catch (IOException ex) {
-                log.debug("[JustMock] Could not scan {} for @SpringBootConfiguration", packageName, ex);
-                return null;
+        return resolveBootConfiguration(packageName, classLoader, resolver, factory).type;
+    }
+
+    private static BootResolution resolveBootConfiguration(String packageName, ClassLoader classLoader,
+                                                           PathMatchingResourcePatternResolver resolver,
+                                                           CachingMetadataReaderFactory factory) {
+        BootResolution cached = readBootConfigurationCache(classLoader, packageName);
+        if (cached != null) {
+            return cached;
+        }
+        String pattern = ResourcePatternResolver.CLASSPATH_ALL_URL_PREFIX
+                + ClassUtils.convertClassNameToResourcePath(packageName) + "/*.class";
+        Resource[] resources;
+        try {
+            resources = resolver.getResources(pattern);
+        } catch (IOException ex) {
+            log.debug("[JustMock] Could not scan {} for @SpringBootConfiguration", packageName, ex);
+            return BootResolution.ioFailure();
+        }
+        List<String> found = bootConfigurationNames(resources, factory);
+        if (found.size() == 1) {
+            return rememberBootConfiguration(classLoader, packageName, loadClass(found.get(0), classLoader));
+        }
+        if (found.size() > 1) {
+            log.debug("[JustMock] Multiple @SpringBootConfiguration types in {}: {}", packageName, found);
+            return rememberBootConfiguration(classLoader, packageName, null);
+        }
+        int dot = packageName.lastIndexOf('.');
+        if (dot < 0) {
+            return rememberBootConfiguration(classLoader, packageName, null);
+        }
+        BootResolution parent = resolveBootConfiguration(
+                packageName.substring(0, dot), classLoader, resolver, factory);
+        if (!parent.cacheable) {
+            return parent;
+        }
+        return rememberBootConfiguration(classLoader, packageName, parent.type);
+    }
+
+    private static List<String> bootConfigurationNames(Resource[] resources, CachingMetadataReaderFactory factory) {
+        List<String> found = new ArrayList<String>();
+        for (Resource resource : resources) {
+            if (!resource.isReadable()) {
+                continue;
             }
-            List<String> found = new ArrayList<String>();
-            for (Resource resource : resources) {
-                if (!resource.isReadable()) {
+            try {
+                MetadataReader reader = factory.getMetadataReader(resource);
+                ClassMetadata metadata = reader.getClassMetadata();
+                if (!metadata.isIndependent()) {
                     continue;
                 }
-                try {
-                    MetadataReader reader = factory.getMetadataReader(resource);
-                    ClassMetadata metadata = reader.getClassMetadata();
-                    if (!metadata.isIndependent()) {
-                        continue;
-                    }
-                    if (reader.getAnnotationMetadata().isAnnotated(SPRING_BOOT_CONFIGURATION)) {
-                        found.add(metadata.getClassName());
-                    }
-                } catch (IOException ex) {
-                    log.debug("[JustMock] Skipping unreadable class while searching for @SpringBootConfiguration", ex);
+                if (reader.getAnnotationMetadata().isAnnotated(SPRING_BOOT_CONFIGURATION)) {
+                    found.add(metadata.getClassName());
                 }
+            } catch (IOException ex) {
+                log.debug("[JustMock] Skipping unreadable class while searching for @SpringBootConfiguration", ex);
             }
-            if (found.size() == 1) {
-                return loadClass(found.get(0), testClass.getClassLoader());
-            }
-            if (found.size() > 1) {
-                log.debug("[JustMock] Multiple @SpringBootConfiguration types in {}: {}", packageName, found);
-                return null;
-            }
-            int dot = packageName.lastIndexOf('.');
-            packageName = dot < 0 ? "" : packageName.substring(0, dot);
         }
-        return null;
+        return found;
+    }
+
+    /** @return 已缓存的确定结果；这一层还没缓存时返回 null。 */
+    private static BootResolution readBootConfigurationCache(ClassLoader classLoader, String packageName) {
+        Object cached = BOOT_CONFIGURATION_CACHE.get(new BootConfigurationCacheKey(classLoader, packageName));
+        if (cached == null) {
+            return null;
+        }
+        Class<?> type = cached == NO_BOOT_CONFIGURATION ? null : (Class<?>) cached;
+        return BootResolution.determined(type);
+    }
+
+    private static BootResolution rememberBootConfiguration(ClassLoader classLoader, String packageName,
+                                                            Class<?> type) {
+        Object value = type == null ? NO_BOOT_CONFIGURATION : type;
+        Object previous = BOOT_CONFIGURATION_CACHE.putIfAbsent(
+                new BootConfigurationCacheKey(classLoader, packageName), value);
+        Object chosen = previous == null ? value : previous;
+        Class<?> chosenType = chosen == NO_BOOT_CONFIGURATION ? null : (Class<?>) chosen;
+        return BootResolution.determined(chosenType);
     }
 
     /**
@@ -867,6 +937,56 @@ final class JustMockKnownSources {
                 }
             }
             return false;
+        }
+    }
+
+    /**
+     * 启动类查找的缓存键。相等判断持有的 ClassLoader 对象，而不是它的 {@code identityHashCode}。
+     */
+    static final class BootConfigurationCacheKey {
+        private final ClassLoader classLoader;
+        private final String packageName;
+
+        BootConfigurationCacheKey(ClassLoader classLoader, String packageName) {
+            this.classLoader = classLoader;
+            this.packageName = packageName;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof BootConfigurationCacheKey)) {
+                return false;
+            }
+            BootConfigurationCacheKey that = (BootConfigurationCacheKey) other;
+            return this.classLoader == that.classLoader && this.packageName.equals(that.packageName);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * System.identityHashCode(this.classLoader) + this.packageName.hashCode();
+        }
+    }
+
+    private static final class BootResolution {
+        private static final BootResolution IO_FAILURE = new BootResolution(false, null);
+
+        private final boolean cacheable;
+        private final Class<?> type;
+
+        private BootResolution(boolean cacheable, Class<?> type) {
+            this.cacheable = cacheable;
+            this.type = type;
+        }
+
+        private static BootResolution determined(Class<?> type) {
+            return new BootResolution(true, type);
+        }
+
+        private static BootResolution ioFailure() {
+            return IO_FAILURE;
         }
     }
 

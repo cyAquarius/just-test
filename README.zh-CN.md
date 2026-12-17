@@ -725,6 +725,7 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 当前 Maven Central 发布版本是 `1.2.15`。上面的规则对应该版本。
 
+- **1.2.15** — 发布之后的 main 改动，尚未单独发布：同一 ClassLoader、同一包重复查找 `@SpringBootConfiguration` 时，复用当前 JVM 内存中的结果。列目录失败不会被记住。哪些 `@JustMock` 进入拦截并集保持不变。版本仍是 1.2.15。
 - **1.2.15** — 发布之后的 main 改动，尚未单独发布：数据库校验失败时的表快照写明展示的是最多前 10 行，不是表的总行数。中文 `@CaseSource` 说明与 `CaseContext` 类注释都与英文范围对齐：框架将其注入每个 case 的测试方法，以及按用例执行的生命周期方法，`@BeforeAll` / `@AfterAll` 不能使用。`CaseContext.getList` 的 javadoc 写明 key 缺失或值为 null 时返回空列表。版本仍是 1.2.15。
 - **1.2.15** — 发布之后的 main 改动，尚未单独发布：把各坐标线仍写死、且该线还能适配的依赖升到 Maven Central 上的最新稳定版。Boot 2 的 JUnit Jupiter 5.14.4 → 5.14.5（5.x 最新补丁，类文件仍是 Java 8）。MyBatis 3.5.19 → 3.5.20（类文件仍是 Java 8）。fastjson2 2.0.64 → 2.0.66（编译目标仍是 Java 8）。`just-test-boot3` 默认测试夹具 `mybatis-spring-boot-autoconfigure` 3.0.4 → 3.0.5。Boot 4 验证夹具仍是 4.1.0。没有新坐标，just-test 自身版本仍是 1.2.15。
 - **1.2.15** — 发布之后的 main 文档改动，尚未单独发布：Boot 4 项目如果使用 MyBatis Spring Boot starter（`mybatis-spring-boot-starter`），使用 4.x。3.x 是给 Boot 3 的。
