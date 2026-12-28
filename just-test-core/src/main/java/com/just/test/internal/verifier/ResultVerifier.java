@@ -85,6 +85,13 @@ public class ResultVerifier {
                     }
                 }
             }
+            if (expectMap.isEmpty()) {
+                // 根级 {} 是空对象期望，不是跳过。纯 flag 会留下空 fields，不能走这条类型检查。
+                if (toMap(actual) == null) {
+                    failures.add(mappingFailure(actual));
+                }
+                return failures;
+            }
             if (failures.isEmpty() || actual != null) {
                 failures.addAll(verifyFromMap(actual, fields));
             }
@@ -287,10 +294,7 @@ public class ResultVerifier {
 
         Map<String, Object> actualMap = toMap(actual);
         if (actualMap == null) {
-            failures.add(actual == null
-                    ? "[response]: actual is null but expected non-null result"
-                    : "[response]: expected a mapping but could not convert actual "
-                            + actual.getClass().getName() + " to a mapping");
+            failures.add(mappingFailure(actual));
             return failures;
         }
 
@@ -377,6 +381,13 @@ public class ResultVerifier {
         } else if (expectedStr != null && !expectedStr.equals(actualStr)) {
             failures.add(String.format("[%s]: expected <%s> but got <%s>", path, expectedStr, actualStr));
         }
+    }
+
+    private static String mappingFailure(Object actual) {
+        return actual == null
+                ? "[response]: actual is null but expected non-null result"
+                : "[response]: expected a mapping but could not convert actual "
+                        + actual.getClass().getName() + " to a mapping";
     }
 
     @SuppressWarnings("unchecked")

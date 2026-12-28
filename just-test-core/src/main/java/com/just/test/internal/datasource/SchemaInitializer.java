@@ -14,6 +14,7 @@ import org.springframework.jdbc.datasource.init.ScriptStatementFailedException;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.concurrent.ConcurrentHashMap;
@@ -180,13 +182,28 @@ public class SchemaInitializer {
         result = UNSIGNED_PATTERN.matcher(result).replaceAll("");
         result = ON_UPDATE_PATTERN.matcher(result).replaceAll("");
         result = CHARACTER_SET_PATTERN.matcher(result).replaceAll("");
-        result = DEFAULT_BIT_PATTERN.matcher(result).replaceAll("DEFAULT $1");
+        result = rewriteDefaultBitLiterals(result);
         return restoreProtectedSegments(result, protectedSegments);
     }
 
     /**
+     * 把 {@code DEFAULT b'101'} 这类 MySQL 位字面量按二进制写成十进制。
+     * 位数可能超过 {@code long}，因此用 {@link BigInteger}。
+     */
+    private static String rewriteDefaultBitLiterals(String sql) {
+        Matcher matcher = DEFAULT_BIT_PATTERN.matcher(sql);
+        StringBuffer rewritten = new StringBuffer();
+        while (matcher.find()) {
+            String decimal = new BigInteger(matcher.group(1), 2).toString();
+            matcher.appendReplacement(rewritten, "DEFAULT " + decimal);
+        }
+        matcher.appendTail(rewritten);
+        return rewritten.toString();
+    }
+
+    /**
      * 单引号接受反斜杠转义和成对单引号。反引号标识符只接受双写转义。
-     * 位字面量 b'0' / B'1' 留在代码段里，供 DEFAULT b'0' 改写；内容只有 0 和 1。
+     * 位字面量 b'0' / B'101' 留在代码段里，供 DEFAULT b'...' 改写；内容只有 0 和 1。
      */
     private static String maskProtectedSegments(String ddl, List<String> protectedSegments) {
         StringBuilder code = new StringBuilder(ddl.length());

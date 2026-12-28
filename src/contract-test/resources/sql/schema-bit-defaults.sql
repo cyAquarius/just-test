@@ -1,0 +1,8 @@
+CREATE TABLE bit_defaults (
+    id INT NOT NULL,
+    bit0 BIT(1) NOT NULL DEFAULT b'0',
+    bit10 INT NOT NULL DEFAULT b'10',
+    bit101 INT NOT NULL DEFAULT b'101',
+    bit101_upper INT NOT NULL DEFAULT B'101',
+    note VARCHAR(64) NOT NULL DEFAULT 'DEFAULT b''101'''
+);

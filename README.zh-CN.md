@@ -508,7 +508,7 @@ public TaskCenterClient taskCenterClient() {
 - H2 按 JustTest `ApplicationContext` 与活动 case 隔离。
 - 清理后的 DDL 会缓存。默认从模板数据库克隆 schema。用 JVM 系统属性 `-Djusttest.schema.clone=false` 关闭克隆。
 - case 结束时释放对应数据库。schema 初始化失败会重试。
-- 对于 MySQL 的 `schema.sql` dump，清理器会剥离常见的 `SHOW CREATE TABLE` 附加语法：表级 `ROW_FORMAT`、`UNSIGNED`、`ON UPDATE CURRENT_TIMESTAMP`、列级 `CHARACTER SET`、`DEFAULT b'0'`。脚本先按 MySQL 引号和转义规则拆分，再去除注释（包括 `#` 行注释）并清洗各条语句。
+- 对于 MySQL 的 `schema.sql` dump，清理器会剥离常见的 `SHOW CREATE TABLE` 附加语法：表级 `ROW_FORMAT`、`UNSIGNED`、`ON UPDATE CURRENT_TIMESTAMP`、列级 `CHARACTER SET`。`DEFAULT b'...'` 按二进制改写成对应的十进制整数。脚本先按 MySQL 引号和转义规则拆分，再去除注释（包括 `#` 行注释）并清洗各条语句。
 - 不覆盖全部 MySQL 方言。
 - `@JustTest` 拥有 H2 时，框架 `JdbcTemplate` 或 `JustTestRoutingDataSource` 缺失是配置错误，会 fail-fast，而不会跳过 prepare / verify。见[边界](#boundaries)。
 
@@ -530,7 +530,7 @@ public TaskCenterClient taskCenterClient() {
 
 - `request.yaml`：通过 `CaseContext` 的 `getString`、`getLong`、`getInt`、`getObject`、`getList`、`getMap` 读取输入。
 - `prepare.yaml`：case 执行前插入的行。
-- `response.yaml`：预期返回值。只与 `CaseContext.setResult` 写入的对象比较，不读取测试方法的 Java 返回值。文件不存在则跳过返回值校验。顶层 `null` 或 `~` 断言返回值为 null。空文件或只有注释是配置错误。
+- `response.yaml`：预期返回值。只与 `CaseContext.setResult` 写入的对象比较，不读取测试方法的 Java 返回值。文件不存在则跳过返回值校验。顶层 `null` 或 `~` 断言返回值为 null。空文件或只有注释是配置错误。顶层 `{}` 断言返回值是对象或 Map，不要求具体字段；`null`、标量和列表会失败。
 - `expect.yaml`：预期数据库行。
 - `expect_exception.yaml`：预期异常类型及可选消息。空文件、缺少 `type`、多个 message 条件，或存在额外字段都是配置错误。`CaseContext` 的参数转换失败不会被这份文件当成预期业务异常。
 
