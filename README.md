@@ -508,7 +508,7 @@ public TaskCenterClient taskCenterClient() {
 - The H2 database is isolated per JustTest `ApplicationContext` and active case.
 - Cleaned DDL is cached. The schema is cloned from a template database by default. Disable cloning with the JVM system property `-Djusttest.schema.clone=false`.
 - Each case database is released at case end. Schema initialization is retried after failure.
-- For MySQL `schema.sql` dumps, the cleaner strips common `SHOW CREATE TABLE` extras: table `ROW_FORMAT`, `UNSIGNED`, `ON UPDATE CURRENT_TIMESTAMP`, column `CHARACTER SET`, and `DEFAULT b'0'`. JustTest splits the original script using MySQL quoting and escaping rules, removes comments including `#` line comments, and cleans each statement.
+- For MySQL `schema.sql` dumps, the cleaner strips common `SHOW CREATE TABLE` extras: table `ROW_FORMAT`, `UNSIGNED`, `ON UPDATE CURRENT_TIMESTAMP`, and column `CHARACTER SET`. `DEFAULT b'...'` is rewritten from binary to the matching decimal integer. JustTest splits the original script using MySQL quoting and escaping rules, removes comments including `#` line comments, and cleans each statement.
 - The cleaner does not cover every MySQL dialect.
 - A missing framework `JdbcTemplate` or `JustTestRoutingDataSource`, when `@JustTest` owns H2, is a configuration error and fails fast. It does not skip prepare or verify. See [boundaries](#boundaries).
 
@@ -530,7 +530,7 @@ public TaskCenterClient taskCenterClient() {
 
 - `request.yaml`: input exposed through `CaseContext` (`getString`, `getLong`, `getInt`, `getObject`, `getList`, and `getMap`).
 - `prepare.yaml`: rows inserted before the case.
-- `response.yaml`: expected return value. Compared only to the object written with `CaseContext.setResult`, not the test method's Java return value. A missing file skips result verification. A top-level `null` or `~` asserts that the result is null. An empty file, or a file that contains only comments, is a configuration error.
+- `response.yaml`: expected return value. Compared only to the object written with `CaseContext.setResult`, not the test method's Java return value. A missing file skips result verification. A top-level `null` or `~` asserts that the result is null. An empty file, or a file that contains only comments, is a configuration error. A top-level `{}` asserts that the result is an object or Map and does not require specific fields; `null`, scalars, and lists fail.
 - `expect.yaml`: expected database rows.
 - `expect_exception.yaml`: expected exception type and optional message. An empty file, a missing `type`, more than one message condition, or extra fields are configuration errors. A `CaseContext` parameter conversion failure is not treated as that expected business exception.
 

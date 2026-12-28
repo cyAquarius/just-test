@@ -64,6 +64,28 @@ class SchemaInitializerTest {
     }
 
     @Test
+    void convertsDefaultBitLiteralsFromBinaryToDecimal() {
+        assertEquals("enabled BIT(1) NOT NULL DEFAULT 0", SchemaInitializer.cleanMySqlSyntax(
+                "enabled BIT(1) NOT NULL DEFAULT b'0'"));
+        assertEquals("v INT DEFAULT 1", SchemaInitializer.cleanMySqlSyntax(
+                "v INT DEFAULT b'1'"));
+        assertEquals("v INT DEFAULT 2", SchemaInitializer.cleanMySqlSyntax(
+                "v INT DEFAULT b'10'"));
+        assertEquals("v INT DEFAULT 5", SchemaInitializer.cleanMySqlSyntax(
+                "v INT DEFAULT b'101'"));
+        assertEquals("v INT DEFAULT 5", SchemaInitializer.cleanMySqlSyntax(
+                "v INT DEFAULT B'101'"));
+        assertEquals("v DECIMAL(20) DEFAULT 18446744073709551615", SchemaInitializer.cleanMySqlSyntax(
+                "v DECIMAL(20) DEFAULT b'1111111111111111111111111111111111111111111111111111111111111111'"));
+        assertEquals("note VARCHAR(64) DEFAULT 'DEFAULT b''101'''", SchemaInitializer.cleanMySqlSyntax(
+                "note VARCHAR(64) DEFAULT 'DEFAULT b''101'''"));
+        assertEquals("`b'101'` INT DEFAULT 5", SchemaInitializer.cleanMySqlSyntax(
+                "`b'101'` INT DEFAULT b'101'"));
+        assertEquals("/* DEFAULT b'101' */ v INT DEFAULT 5", SchemaInitializer.cleanMySqlSyntax(
+                "/* DEFAULT b'101' */ v INT DEFAULT b'101'"));
+    }
+
+    @Test
     void keepsKeywordsInsideStringLiterals() {
         assertEquals("DEFAULT 'is UNSIGNED ok'", SchemaInitializer.cleanMySqlSyntax(
                 "DEFAULT 'is UNSIGNED ok'"));
@@ -168,6 +190,33 @@ class SchemaInitializerTest {
                     "SELECT doubled_quote FROM exported_flag", String.class));
             assertEquals(false, jdbcTemplate.queryForObject(
                     "SELECT enabled FROM exported_flag", Boolean.class));
+        } finally {
+            CaseExecutionContext.clear();
+            dataSource.destroy();
+        }
+    }
+
+    @Test
+    void insertsConvertedBitLiteralDefaults() {
+        JustTestRoutingDataSource dataSource = new JustTestRoutingDataSource(URL);
+        try {
+            CaseExecutionContext.bind(new CaseContext(
+                    "bit-defaults", "test/bit-defaults"));
+            JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+            SchemaInitializer.initialize(jdbcTemplate, "classpath:sql/schema-bit-defaults.sql");
+
+            jdbcTemplate.update("INSERT INTO bit_defaults(id) VALUES (1)");
+
+            assertEquals(false, jdbcTemplate.queryForObject(
+                    "SELECT bit0 FROM bit_defaults", Boolean.class));
+            assertEquals(Integer.valueOf(2), jdbcTemplate.queryForObject(
+                    "SELECT bit10 FROM bit_defaults", Integer.class));
+            assertEquals(Integer.valueOf(5), jdbcTemplate.queryForObject(
+                    "SELECT bit101 FROM bit_defaults", Integer.class));
+            assertEquals(Integer.valueOf(5), jdbcTemplate.queryForObject(
+                    "SELECT bit101_upper FROM bit_defaults", Integer.class));
+            assertEquals("DEFAULT b'101'", jdbcTemplate.queryForObject(
+                    "SELECT note FROM bit_defaults", String.class));
         } finally {
             CaseExecutionContext.clear();
             dataSource.destroy();

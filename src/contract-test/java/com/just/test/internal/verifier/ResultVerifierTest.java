@@ -315,6 +315,70 @@ class ResultVerifierTest {
     }
 
     @Test
+    void rootEmptyObjectRequiresAMappingAndKeepsNestedAndFlagSemantics() {
+        String emptyObject = "com/just/test/verifier/result/top-empty-object";
+
+        List<String> nullResult = ResultVerifier.verify(null, emptyObject);
+        assertTrue(nullResult.stream().anyMatch(failure ->
+                failure.contains("actual is null")), nullResult.toString());
+
+        List<String> scalar = ResultVerifier.verify("unexpected", emptyObject);
+        assertTrue(scalar.stream().anyMatch(failure ->
+                failure.contains("expected a mapping")), scalar.toString());
+
+        List<String> number = ResultVerifier.verify(Integer.valueOf(7), emptyObject);
+        assertTrue(number.stream().anyMatch(failure ->
+                failure.contains("expected a mapping")), number.toString());
+
+        List<String> bool = ResultVerifier.verify(Boolean.TRUE, emptyObject);
+        assertTrue(bool.stream().anyMatch(failure ->
+                failure.contains("expected a mapping")), bool.toString());
+
+        List<String> list = ResultVerifier.verify(Collections.singletonList("ok"), emptyObject);
+        assertTrue(list.stream().anyMatch(failure ->
+                failure.contains("expected a mapping")), list.toString());
+
+        assertTrue(ResultVerifier.verify(new LinkedHashMap<String, Object>(), emptyObject).isEmpty());
+        Map<String, Object> filled = new LinkedHashMap<String, Object>();
+        filled.put("extra", "ignored");
+        assertTrue(ResultVerifier.verify(filled, emptyObject).isEmpty());
+        assertTrue(ResultVerifier.verify(new GetterlessRow("alpha", 3), emptyObject).isEmpty());
+
+        String nested = "com/just/test/verifier/result/nested-empty-object";
+        Map<String, Object> nestedNull = new LinkedHashMap<String, Object>();
+        nestedNull.put("child", null);
+        assertFalse(ResultVerifier.verify(nestedNull, nested).isEmpty());
+        Map<String, Object> nestedScalar = new LinkedHashMap<String, Object>();
+        nestedScalar.put("child", "x");
+        assertFalse(ResultVerifier.verify(nestedScalar, nested).isEmpty());
+        Map<String, Object> nestedList = new LinkedHashMap<String, Object>();
+        nestedList.put("child", Collections.singletonList("x"));
+        assertFalse(ResultVerifier.verify(nestedList, nested).isEmpty());
+        Map<String, Object> nestedMap = new LinkedHashMap<String, Object>();
+        nestedMap.put("child", new LinkedHashMap<String, Object>());
+        assertTrue(ResultVerifier.verify(nestedMap, nested).isEmpty());
+
+        String listCase = "com/just/test/verifier/result/list-empty-object";
+        assertFalse(ResultVerifier.verify(Collections.singletonList(null), listCase).isEmpty());
+        assertFalse(ResultVerifier.verify(Collections.singletonList("x"), listCase).isEmpty());
+        assertFalse(ResultVerifier.verify(
+                Collections.singletonList(Collections.singletonList("x")), listCase).isEmpty());
+        assertTrue(ResultVerifier.verify(
+                Collections.singletonList(new LinkedHashMap<String, Object>()), listCase).isEmpty());
+
+        assertTrue(ResultVerifier.verify("ok", "com/just/test/verifier/result/bare-n").isEmpty());
+        assertTrue(ResultVerifier.verify(java.sql.Timestamp.valueOf("2026-11-13 10:00:00"),
+                "com/just/test/verifier/result/bare-regex").isEmpty());
+        assertTrue(ResultVerifier.verify("{\"ok\":true}",
+                "com/just/test/verifier/result/bare-json").isEmpty());
+        assertTrue(ResultVerifier.verify(java.time.Instant.now(),
+                "com/just/test/verifier/result/bare-date").isEmpty());
+        assertTrue(ResultVerifier.verify(null, "com/just/test/verifier/result/top-null").isEmpty());
+        assertTrue(ResultVerifier.verify("unexpected",
+                "com/just/test/verifier/result/top-absent").isEmpty());
+    }
+
+    @Test
     void missingNullResponseFieldFailsAndPresentNullPasses() {
         Map<String, Object> presentOnly = new LinkedHashMap<>();
         presentOnly.put("present", "value");
