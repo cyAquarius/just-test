@@ -524,6 +524,31 @@ class JustTestRoutingDataSourceTest {
     }
 
     @Test
+    void failedTemplateReplacementDoesNotLeaveAnEmptyDatabaseAlive() throws Exception {
+        JustTestRoutingDataSource dataSource = new JustTestRoutingDataSource(URL);
+        try {
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            bindCase("valid");
+            SchemaInitializer.initialize(jdbc, "classpath:sql/schema-part-one.sql");
+            String url = templateUrl(dataSource);
+            dataSource.releaseCurrentCase();
+            CaseExecutionContext.clear();
+
+            bindCase("broken");
+            assertThrows(RuntimeException.class, () ->
+                    SchemaInitializer.initialize(jdbc, "classpath:sql/schema-invalid.sql"));
+            // 模板 URL 带 DB_CLOSE_DELAY=-1。仅 DROP ALL OBJECTS 仍能用 IFEXISTS 连上。
+            assertMemoryDatabaseAbsent(url);
+
+            SchemaInitializer.initialize(jdbc, "classpath:sql/schema-retry.sql");
+            assertEquals(1, countTable(jdbc, "RETRY_TABLE"));
+        } finally {
+            CaseExecutionContext.clear();
+            dataSource.destroy();
+        }
+    }
+
+    @Test
     void shutsDownTemplateWhenHeldConnectionIsAlreadyClosed() throws Exception {
         JustTestRoutingDataSource dataSource = new JustTestRoutingDataSource(URL);
         try {

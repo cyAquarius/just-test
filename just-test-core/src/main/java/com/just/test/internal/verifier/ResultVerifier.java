@@ -7,9 +7,12 @@ import com.just.test.internal.matcher.BuiltInMatchers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +35,8 @@ import java.util.Set;
 public class ResultVerifier {
 
     private static final Logger log = LoggerFactory.getLogger(ResultVerifier.class);
+    private static final int NOT_FOUND = -1;
+    private static final int AMBIGUOUS = -2;
 
     /**
      * 从 casePath 加载 response.yaml 并校验方法返回值。
@@ -122,8 +127,9 @@ public class ResultVerifier {
         }
 
         List<Object> actualList = (List<Object>) actual;
-        boolean unordered = hasKeyFlag(expectList);
-        if (unordered && !validateUnorderedExpectList(expectList, path, failures)) {
+        List<Map<String, Object>> keys = hasKeyFlag(expectList)
+                ? unorderedKeys(expectList, path, failures) : Collections.emptyList();
+        if (!failures.isEmpty()) {
             return failures;
         }
         if (expectList.size() != actualList.size()) {
@@ -132,9 +138,8 @@ public class ResultVerifier {
             return failures;
         }
 
-        // 检测是否有 [C] flag → 无序匹配模式
-        if (unordered) {
-            verifyListUnordered(actualList, expectList, path, failures);
+        if (!keys.isEmpty()) {
+            verifyListUnordered(actualList, expectList, keys, path, failures);
         } else {
             verifyListOrdered(actualList, expectList, path, failures);
         }
@@ -145,73 +150,112 @@ public class ResultVerifier {
     /**
      * 有序 List 比较（按下标逐一比对，向后兼容）。
      */
-    @SuppressWarnings("unchecked")
     private static void verifyListOrdered(List<Object> actualList, List<Object> expectList,
                                           String path, List<String> failures) {
+        Iterator<Object> actual = actualList.iterator();
         for (int i = 0; i < expectList.size(); i++) {
-            Object expectItem = expectList.get(i);
-            Object actualItem = actualList.get(i);
-            compareListItem(expectItem, actualItem, path + "[" + i + "]", failures);
+            compareListItem(expectList.get(i), actual.next(), path + "[" + i + "]", failures);
         }
     }
 
     /**
-     * 无序 List 比较（按 [C] flag 字段定位匹配元素）。
+     * 每个实际元素只转一次 Map。索引只属于当前列表，匹配仍按 YAML 顺序报告失败。
      */
     @SuppressWarnings("unchecked")
     private static void verifyListUnordered(List<Object> actualList, List<Object> expectList,
-                                            String path, List<String> failures) {
-        Set<Integer> matchedIndexes = new LinkedHashSet<>();
-
-        for (int ei = 0; ei < expectList.size(); ei++) {
-            Map<String, Object> expectMap = (Map<String, Object>) expectList.get(ei);
-            Map<String, Object> keyFields = extractKeyFields(expectMap);
-
-            int matchedIdx = -1;
-            for (int ai = 0; ai < actualList.size(); ai++) {
-                Map<String, Object> actualMap = toMap(actualList.get(ai));
-                if (actualMap != null && matchesKeyFields(actualMap, keyFields)) {
-                    if (matchedIdx >= 0) {
-                        matchedIdx = -2;
-                        break;
-                    }
-                    matchedIdx = ai;
-                }
-            }
-
-            if (matchedIdx == -2 || matchedIndexes.contains(matchedIdx)) {
-                failures.add(String.format("[%s]: ambiguous [C] key %s", path, keyFields));
-            } else if (matchedIdx == -1) {
-                failures.add(String.format("[%s]: no matching element found for key %s", path, keyFields));
+                                            List<Map<String, Object>> keys, String path, List<String> failures) {
+        List<Map<String, Object>> rows = new ArrayList<>(actualList.size());
+        for (Object item : actualList) {
+            rows.add(toMap(item));
+        }
+        Set<String> names = keys.get(0).keySet();
+        Map<List<String>, Integer> index = indexRows(rows, names);
+        boolean[] matched = new boolean[rows.size()];
+        for (int i = 0; i < keys.size(); i++) {
+            Map<String, Object> fields = keys.get(i);
+            List<String> key = index != null && names.equals(fields.keySet())
+                    ? indexKey(fields, names, false) : null;
+            int match = key == null ? findMatch(rows, fields) : index.getOrDefault(key, NOT_FOUND);
+            if (match == NOT_FOUND) {
+                failures.add(String.format("[%s]: no matching element found for key %s", path, fields));
+            } else if (match == AMBIGUOUS || matched[match]) {
+                failures.add(String.format("[%s]: ambiguous [C] key %s", path, fields));
             } else {
-                matchedIndexes.add(matchedIdx);
-                Map<String, Object> actualMap = toMap(actualList.get(matchedIdx));
-                compareMap(actualMap, expectMap, path + "[key=" + keyFields.values() + "]", failures);
+                matched[match] = true;
+                compareMap(rows.get(match), (Map<String, Object>) expectList.get(i),
+                        path + "[key=" + fields.values() + "]", failures);
             }
         }
     }
 
+    private static Map<List<String>, Integer> indexRows(List<Map<String, Object>> rows, Set<String> names) {
+        Map<List<String>, Integer> index = new HashMap<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> row = rows.get(i);
+            if (row == null || !names.stream().allMatch(row::containsKey)) {
+                continue;
+            }
+            List<String> key = indexKey(row, names, true);
+            if (key == null) {
+                return null;
+            }
+            index.merge(key, i, (first, next) -> AMBIGUOUS);
+        }
+        return index;
+    }
+
+    /**
+     * 复合键按第一行的字段顺序排列，区分 null、字符串 "null" 和缺字段。
+     * BigDecimal 会让 "1" 与 "1.0" 都匹配 1.00，但两个字符串彼此不等，
+     * 不能用同一个哈希键表示。遇到这种值或期望使用不同定位字段时沿用逐行比较。
+     */
+    private static List<String> indexKey(Map<String, Object> row, Set<String> names, boolean actual) {
+        List<String> key = new ArrayList<>(names.size());
+        for (String name : names) {
+            Object value = row.get(name);
+            if (value instanceof BigDecimal) {
+                return null;
+            }
+            key.add(actual && value != null ? ExactComparison.normalizeActual(value) : Objects.toString(value, null));
+        }
+        return key;
+    }
+
+    private static int findMatch(List<Map<String, Object>> rows, Map<String, Object> fields) {
+        int match = NOT_FOUND;
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> row = rows.get(i);
+            if (row != null && matchesKeyFields(row, fields)) {
+                if (match != NOT_FOUND) {
+                    return AMBIGUOUS;
+                }
+                match = i;
+            }
+        }
+        return match;
+    }
+
     @SuppressWarnings("unchecked")
-    private static boolean validateUnorderedExpectList(List<Object> expectList, String path,
-                                                       List<String> failures) {
-        boolean valid = true;
+    private static List<Map<String, Object>> unorderedKeys(List<Object> expectList, String path,
+                                                            List<String> failures) {
+        List<Map<String, Object>> keys = new ArrayList<>(expectList.size());
         for (int i = 0; i < expectList.size(); i++) {
             Object item = expectList.get(i);
             if (!(item instanceof Map)) {
                 failures.add(String.format(
                         "[%s[%d]]: every expected item must be an object with at least one [C] field "
                                 + "when unordered list matching is enabled", path, i));
-                valid = false;
                 continue;
             }
-            if (extractKeyFields((Map<String, Object>) item).isEmpty()) {
+            Map<String, Object> fields = extractKeyFields((Map<String, Object>) item);
+            if (fields.isEmpty()) {
                 failures.add(String.format(
                         "[%s[%d]]: every expected item must declare at least one [C] field "
                                 + "when unordered list matching is enabled", path, i));
-                valid = false;
             }
+            keys.add(fields);
         }
-        return valid;
+        return keys;
     }
 
     /**
@@ -403,6 +447,10 @@ public class ResultVerifier {
             // compareMap 的 containsKey 才能把“存在且为 null”和缺键分开。
             String json = JSON.toJSONString(obj,
                     JSONWriter.Feature.FieldBased, JSONWriter.Feature.WriteNulls);
+            // 与 toList 一样只接受对应的 JSON 结构。fastjson 会把字符串 "{}" 也读成空 Map。
+            if (json == null || json.isEmpty() || json.charAt(0) != '{') {
+                return null;
+            }
             return JSON.parseObject(json, Map.class);
         } catch (Exception e) {
             log.warn("[JustTest] Failed to convert object to Map: {}", e.getMessage());

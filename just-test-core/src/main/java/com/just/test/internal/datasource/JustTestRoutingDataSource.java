@@ -364,7 +364,8 @@ public class JustTestRoutingDataSource extends AbstractDataSource implements Dis
             templateSchema = Collections.unmodifiableList(new ArrayList<>(cleanedDdls));
             log.info("[JustTest] Initialized schema template for data source [{}]", instanceKey);
         } catch (RuntimeException failure) {
-            clearTemplateObjects(candidate);
+            // 失败的候选库不会保存在 templateDataSource，后续 destroy 无法再关闭它。
+            shutdownTemplateDatabase(candidate);
             candidate.destroy();
             throw failure;
         }
