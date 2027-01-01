@@ -377,7 +377,7 @@ public final class BuiltInMatchers {
             return null;
         }
         if (expectedValue instanceof Map || expectedValue instanceof List) {
-            return JSON.toJSONString(expectedValue);
+            return JSON.toJSONString(expectedValue, JSONWriter.Feature.WriteNulls);
         }
         return expectedValue.toString();
     }

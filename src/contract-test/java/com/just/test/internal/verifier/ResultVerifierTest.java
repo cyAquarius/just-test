@@ -7,8 +7,10 @@ import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,6 +41,25 @@ class ResultVerifierTest {
     }
 
     @Test
+    void structuredJsonPreservesNullMembersIncludingObjectsInLists() {
+        String path = "com/just/test/verifier/result/structured-json-nulls";
+        String complete = "{\"name\":null,\"items\":[{\"code\":1.0,\"detail\":null}]}";
+        String missing = "{\"items\":[{\"code\":1}]}";
+        assertFalse(ResultVerifier.verify(Collections.singletonMap("payload", missing), path).isEmpty());
+        assertTrue(ResultVerifier.verify(Collections.singletonMap("payload", complete), path).isEmpty());
+    }
+
+    @Test
+    void emptyObjectAssertionsRejectJsonTextAtEveryLevel() {
+        String root = "com/just/test/verifier/result/";
+        assertFalse(ResultVerifier.verify("{}", root + "top-empty-object").isEmpty());
+        assertFalse(ResultVerifier.verify(Collections.singletonMap("child", "{}"),
+                root + "nested-empty-object").isEmpty());
+        assertFalse(ResultVerifier.verify(Collections.singletonList("{}"),
+                root + "list-empty-object").isEmpty());
+    }
+
+    @Test
     void unorderedDecimalKeysMatchByValueAndMustBeUnique() {
         String path = "com/just/test/verifier/result/list-decimal-key";
         Map<String, Object> paid = new LinkedHashMap<>();
@@ -53,6 +74,52 @@ class ResultVerifierTest {
         for (List<?> order : Arrays.asList(Arrays.asList(paid, pending), Arrays.asList(pending, paid))) {
             assertTrue(ResultVerifier.verify(order, path).get(0).contains("ambiguous [C]"));
         }
+    }
+
+    @Test
+    void permutationsPreserveCompositeKeysAndDiagnostics() {
+        String path = "com/just/test/verifier/result/list-composite-keys";
+        Map<String, Object> nullable = keyedRow("same", null, "empty");
+        Map<String, Object> decimal = keyedRow("same", 1.0, "decimal");
+        List<Map<String, Object>> rows = new LinkedList<>(Arrays.asList(
+                keyedRow("same", 1L, "int"), decimal, keyedRow("other", 1, "other"), nullable,
+                keyedRow("same", "null", "literal"),
+                keyedRow("same", java.sql.Timestamp.valueOf("2026-11-13 10:00:00"), "timestamp")));
+        Random random = new Random(206);
+        for (int i = 0; i < 32; i++) {
+            Collections.shuffle(rows, random);
+            assertEquals(Collections.emptyList(), ResultVerifier.verify(rows, path));
+
+            decimal.put("id", "1");
+            assertEquals(Arrays.asList(
+                    "[result]: ambiguous [C] key {group=same, id=1}",
+                    "[result]: no matching element found for key {id=1.0, group=same}"),
+                    ResultVerifier.verify(rows, path));
+            decimal.put("id", 1.0);
+        }
+
+        nullable.remove("id");
+        assertEquals(Collections.singletonList(
+                "[result]: no matching element found for key {group=same, id=null}"),
+                ResultVerifier.verify(rows, path));
+    }
+
+    private static Map<String, Object> keyedRow(String group, Object id, String name) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("group", group);
+        row.put("id", id);
+        row.put("name", name);
+        return row;
+    }
+
+    @Test
+    void differentSelectorsCannotReuseAnAlreadyMatchedRow() {
+        String path = "com/just/test/verifier/result/list-mixed-selectors";
+        assertTrue(ResultVerifier.verify(Arrays.asList(item(2, "second"), item(1, "first")), path).isEmpty());
+        assertEquals(Arrays.asList(
+                "[result[key=[1]].name]: expected <first> but got <second>",
+                "[result]: ambiguous [C] key {name=second}"),
+                ResultVerifier.verify(Arrays.asList(item(2, "first"), item(1, "second")), path));
     }
 
     @Test

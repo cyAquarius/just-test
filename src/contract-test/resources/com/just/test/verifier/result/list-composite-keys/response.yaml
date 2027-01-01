@@ -1,0 +1,18 @@
+- group[C]: same
+  id[C]: 1
+  name: int
+- id[C]: "1.0"
+  group[C]: same
+  name: decimal
+- group[C]: other
+  id[C]: 1
+  name: other
+- group[C]: same
+  id[C]: null
+  name: empty
+- group[C]: same
+  id[C]: "null"
+  name: literal
+- group[C]: same
+  id[C]: 2026-11-13 10:00:00
+  name: timestamp
